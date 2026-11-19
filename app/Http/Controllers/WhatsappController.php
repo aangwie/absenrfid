@@ -83,7 +83,41 @@ class WhatsappController extends Controller
                 ->get(['nisn', 'nama', 'kelas_id', 'no_hp_ortu'])
             : collect();
 
-        return view('whatsapp.index', compact('tab', 'cfg', 'logs', 'cron', 'antrean', 'jadwal', 'jumlahAntre', 'templates', 'siswaWa', 'daftarKelas', 'filter', 'hitungStatus'));
+        // Pilihan sesi pengirim di tab Uji Kirim: hanya sesi yang sudah punya
+        // nomor hasil scan (tertaut). Status tersambung dicek ulang di browser
+        // lewat endpoint status agar yang ditampilkan benar-benar aktif.
+        $sesiWa = $tab === 'uji' ? $this->daftarSesiAktif($cfg) : collect();
+
+        return view('whatsapp.index', compact('tab', 'cfg', 'logs', 'cron', 'antrean', 'jadwal', 'jumlahAntre', 'templates', 'siswaWa', 'sesiWa', 'daftarKelas', 'filter', 'hitungStatus'));
+    }
+
+    /** Sesi pusat + kelas yang sudah memiliki nomor hasil scan QR. */
+    private function daftarSesiAktif(array $cfg)
+    {
+        $daftar = collect();
+
+        if (trim((string) ($cfg['wa_number'] ?? '')) !== '') {
+            $daftar->push([
+                'kelas' => 'pusat',
+                'label' => 'Pusat',
+                'nomor' => $cfg['wa_number'],
+                'device' => AntreanWhatsapp::DEVICE_PUSAT,
+            ]);
+        }
+
+        $kelas = Kelas::whereNotNull('wa_number')->where('wa_number', '!=', '')
+            ->orderBy('nama')->get(['id', 'nama', 'wa_number']);
+
+        foreach ($kelas as $k) {
+            $daftar->push([
+                'kelas' => (string) $k->id,
+                'label' => $k->nama,
+                'nomor' => $k->wa_number,
+                'device' => AntreanWhatsapp::deviceKelas((int) $k->id),
+            ]);
+        }
+
+        return $daftar;
     }
 
     public function simpan(Request $request)
@@ -282,12 +316,14 @@ class WhatsappController extends Controller
     public function uji(Request $request)
     {
         $data = $request->validate([
+            'sesi' => ['required', 'string', 'max:20'],
             'mode' => ['required', Rule::in(['nomor', 'siswa'])],
             'tujuan' => ['nullable', 'string', 'max:30', 'required_if:mode,nomor'],
             'siswa' => ['nullable', 'array', 'max:50', 'required_if:mode,siswa'],
             'siswa.*' => ['string', 'exists:tb_siswa,nisn'],
             'pesan' => ['required', 'string', 'max:2000'],
         ], [
+            'sesi.required' => 'Pilih sesi WhatsApp aktif yang akan dipakai mengirim pesan uji.',
             'mode.required' => 'Pilih mode tujuan pengiriman.',
             'mode.in' => 'Mode tujuan tidak valid.',
             'tujuan.required_if' => 'Nomor tujuan wajib diisi.',
@@ -300,6 +336,22 @@ class WhatsappController extends Controller
         ]);
 
         $mode = $data['mode'] ?? 'nomor';
+
+        // Sesi pengirim dipilih admin dari daftar sesi yang tersambung.
+        $kelasSesi = null;
+        if ($data['sesi'] !== 'pusat') {
+            $kelasSesi = Kelas::find((int) $data['sesi']);
+            if (! $kelasSesi) {
+                return redirect()->route('whatsapp.index', ['tab' => 'uji'])->withInput()
+                    ->withErrors(['msg' => 'Sesi WhatsApp yang dipilih tidak ditemukan.']);
+            }
+            if (trim((string) $kelasSesi->wa_number) === '') {
+                return redirect()->route('whatsapp.index', ['tab' => 'uji'])->withInput()
+                    ->withErrors(['msg' => 'Sesi '.$kelasSesi->nama.' belum tersambung. Pindai QR-nya di tab Konfigurasi terlebih dahulu.']);
+            }
+        }
+
+        $sesiKirim = AntreanWhatsapp::sesi($kelasSesi?->id);
 
         // Kumpulkan tujuan: satu nomor manual, atau nomor HP ortu/wali milik
         // siswa terpilih (bisa banyak).
@@ -333,13 +385,13 @@ class WhatsappController extends Controller
         $gagal = 0;
 
         foreach ($targets as $target) {
-            // Nomor pengirim mengikuti sesi kelas siswa; tujuan manual memakai
-            // konfigurasi pusat.
-            $sesi = AntreanWhatsapp::sesi($target['siswa']?->kelas_id);
-            $url = $sesi['wa_url'];
-            $apiKey = $sesi['wa_api_key'];
-            $sender = $sesi['wa_number'];
-            $device = $sesi['device'];
+            // Semua tujuan uji dikirim lewat sesi yang dipilih admin, bukan
+            // otomatis mengikuti kelas siswa.
+            $url = $sesiKirim['url_kirim'];
+            $apiKey = $sesiKirim['wa_api_key'];
+            $sender = $sesiKirim['wa_number'];
+            $device = $sesiKirim['device'];
+            $pakaiGateway = $sesiKirim['pakai_gateway'];
 
             $item = [
                 'nama' => $target['nama'],
@@ -351,9 +403,9 @@ class WhatsappController extends Controller
                 'detail' => '',
             ];
 
-            if ($url === '' || $apiKey === '' || $sender === '') {
-                $item['ringkasan'] = 'Konfigurasi WhatsApp belum lengkap. Isi URL API + API Key di tab Konfigurasi, lalu pindai QR sesi kelas/pusat di panel Koneksi WhatsApp.';
-                $item['detail'] = 'wa_url / wa_api_key kosong (kelas maupun pusat), atau nomor sesi belum didapat dari scan QR.';
+            if ($url === '' || $sender === '' || (! $pakaiGateway && $apiKey === '')) {
+                $item['ringkasan'] = 'Konfigurasi WhatsApp belum lengkap. Isi URL Gateway di tab Konfigurasi, lalu pindai QR sesi kelas/pusat di panel Koneksi WhatsApp.';
+                $item['detail'] = 'URL Gateway kosong, atau nomor sesi belum didapat dari scan QR.';
             } elseif ($target['nomor'] === '') {
                 $item['ringkasan'] = 'Nomor HP kosong atau tidak valid.';
                 $item['detail'] = 'Nomor asli: '.($target['asli'] !== '' ? $target['asli'] : '(kosong)');
@@ -370,7 +422,7 @@ class WhatsappController extends Controller
                     ]);
                 }
 
-                $item = array_merge($item, $this->kirimSatuPesan($url, $apiKey, $sender, $device, $target['nomor'], $pesan));
+                $item = array_merge($item, $this->kirimSatuPesan($url, $apiKey, $sender, $device, $target['nomor'], $pesan, $pakaiGateway));
             }
 
             if ($item['sukses']) {
@@ -410,21 +462,27 @@ class WhatsappController extends Controller
     }
 
     /** Kirim satu pesan ke API WhatsApp; hasilnya siap ditampilkan di UI. */
-    private function kirimSatuPesan(string $url, string $apiKey, string $sender, string $device, string $tujuan, string $pesan): array
+    private function kirimSatuPesan(string $url, string $apiKey, string $sender, string $device, string $tujuan, string $pesan, bool $pakaiGateway = false): array
     {
+        $payload = [
+            // device_id membuat gateway memakai sesi yang tepat walau
+            // peta nomor→device di memori gateway kosong (baru restart).
+            'device_id' => $device,
+            'nomor_pengirim' => $sender,
+            'nomor_penerima' => $tujuan,
+            'pesan' => $pesan,
+        ];
+        // Endpoint /send gateway mengautentikasi lewat device_id sesi hasil
+        // scan, jadi tidak memerlukan API Key.
+        if (! $pakaiGateway) {
+            $payload['api_key'] = $apiKey;
+        }
+
         try {
             $res = Http::withHeaders(['Content-Type' => 'application/x-www-form-urlencoded'])
                 ->asForm()
                 ->timeout(15)
-                ->post($url, [
-                    // device_id membuat gateway memakai sesi yang tepat walau
-                    // peta nomor→device di memori gateway kosong (baru restart).
-                    'device_id' => $device,
-                    'nomor_pengirim' => $sender,
-                    'api_key' => $apiKey,
-                    'nomor_penerima' => $tujuan,
-                    'pesan' => $pesan,
-                ]);
+                ->post($url, $payload);
 
             $body = (string) $res->body();
             $detail = $body;

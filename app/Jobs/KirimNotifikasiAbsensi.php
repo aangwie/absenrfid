@@ -53,11 +53,12 @@ class KirimNotifikasiAbsensi implements ShouldQueue
         // Sesi WhatsApp milik kelas siswa ini; kolom kelas yang kosong ikut
         // konfigurasi pusat. Jadi tiap kelas bisa memakai nomor sendiri.
         $sesi = AntreanWhatsapp::sesi($log->siswa?->kelas_id);
-        $url = $sesi['wa_url'];
+        $url = $sesi['url_kirim'];
         $apiKey = $sesi['wa_api_key'];
         $sender = $sesi['wa_number'];
-        if ($url === '' || $apiKey === '' || $sender === '') {
-            $log->update(['status' => 'gagal', 'respons' => 'Konfigurasi WhatsApp (URL/API Key) atau nomor sesi belum siap — pindai QR sesi pusat/kelas di tab Konfigurasi.', 'sent_at' => now()]);
+        $pakaiGateway = $sesi['pakai_gateway'];
+        if ($url === '' || $sender === '' || (! $pakaiGateway && $apiKey === '')) {
+            $log->update(['status' => 'gagal', 'respons' => 'Konfigurasi WhatsApp belum siap — isi URL Gateway lalu pindai QR sesi pusat/kelas di tab Konfigurasi.', 'sent_at' => now()]);
 
             return;
         }
@@ -93,17 +94,21 @@ class KirimNotifikasiAbsensi implements ShouldQueue
         // berikutnya pada detik yang sama (mis. setelah cron tertinggal).
         $this->tandaiSlot($kunciJeda);
 
+        $payload = [
+            'device_id' => $sesi['device'],
+            'nomor_pengirim' => $sender,
+            'nomor_penerima' => $tujuan,
+            'pesan' => $log->pesan,
+        ];
+        if (! $pakaiGateway) {
+            $payload['api_key'] = $apiKey;
+        }
+
         try {
             $res = Http::withHeaders(['Content-Type' => 'application/x-www-form-urlencoded'])
                 ->asForm()
                 ->timeout(30)
-                ->post($url, [
-                    'device_id' => $sesi['device'],
-                    'nomor_pengirim' => $sender,
-                    'api_key' => $apiKey,
-                    'nomor_penerima' => $tujuan,
-                    'pesan' => $log->pesan,
-                ]);
+                ->post($url, $payload);
 
             $respons = (string) $res->body();
             if (strlen($respons) > 2000) {

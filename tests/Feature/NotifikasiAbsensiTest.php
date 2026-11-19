@@ -360,6 +360,36 @@ class NotifikasiAbsensiTest extends TestCase
         $this->assertSame('terkirim', $log->fresh()->status);
     }
 
+    public function test_kirim_lewat_endpoint_send_gateway_tanpa_api_key(): void
+    {
+        Http::fake(['*' => Http::response(['success' => true], 200)]);
+        $this->setPengaturanWa([
+            'wa_url' => 'https://wa.contoh.com/send-message',
+            'wa_api_key' => 'KUNCI-TIDAK-DIPAKAI',
+            'wa_number' => '6281111111111',
+            'wa_gateway_url' => 'https://gateway.contoh.com/',
+        ]);
+        $kelas = Kelas::create(['nama' => 'XII RPL 12', 'wa_number' => '6282222222222']);
+        $siswa = Siswa::create([
+            'nisn' => '0099007701', 'rfid_tag' => 'TAGGATE', 'nama' => 'Siswa Gateway',
+            'kelas_id' => $kelas->id, 'gender' => 'L', 'no_hp_ortu' => '081234567890',
+        ]);
+
+        $log = NotifikasiLog::create([
+            'nisn' => $siswa->nisn, 'tanggal' => now()->toDateString(), 'tipe' => 'masuk',
+            'keterangan' => 'Tepat Waktu', 'nomor_tujuan' => $siswa->no_hp_ortu,
+            'pesan' => 'tes gateway', 'status' => 'antre', 'jadwal_kirim' => now(),
+        ]);
+        (new KirimNotifikasiAbsensi($log->id))->handle();
+
+        $this->assertSame('terkirim', $log->fresh()->status);
+        Http::assertSent(fn ($req) => $req->url() === 'https://gateway.contoh.com/send'
+            && $req['device_id'] === 'kelas-'.$kelas->id
+            && $req['nomor_pengirim'] === '6282222222222'
+            && $req['nomor_penerima'] === '6281234567890'
+            && ! isset($req['api_key']));
+    }
+
     public function test_sesi_whatsapp_per_kelas_dipakai_saat_mengirim(): void
     {
         Http::fake(['*' => Http::response(['status' => true], 200)]);

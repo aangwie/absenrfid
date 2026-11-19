@@ -20,11 +20,12 @@
       <div>
         <label class="block text-xs font-semibold text-slate-300 mb-1.5">URL</label>
         <input type="url" name="wa_url" value="{{ old('wa_url', $cfg['wa_url']) }}" placeholder="https://api.contoh.com/send-message" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500" required>
+        <p class="text-[11px] text-slate-500 mt-1.5">Dipakai hanya bila URL Gateway di bawah kosong (gateway pihak ketiga).</p>
       </div>
       <div>
         <label class="block text-xs font-semibold text-slate-300 mb-1.5">API Key <span class="text-slate-500 font-normal">(opsional)</span></label>
-        <input type="text" name="wa_api_key" value="{{ old('wa_api_key', $cfg['wa_api_key']) }}" placeholder="Kosongkan bila tidak perlu — digenerate otomatis" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500">
-        <p class="text-[11px] text-slate-500 mt-1.5">Digenerate otomatis (dan disimpan) begitu scan QR sesi ini berhasil. Isi manual hanya bila penyedia API Anda mensyaratkan kunci tertentu.</p>
+        <input type="text" name="wa_api_key" value="{{ old('wa_api_key', $cfg['wa_api_key']) }}" placeholder="Kosongkan bila memakai URL Gateway" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500">
+        <p class="text-[11px] text-slate-500 mt-1.5">Tidak diperlukan bila URL Gateway diisi: pengiriman memakai endpoint <span class="font-mono text-slate-300">/send</span> gateway dan identitas sesi hasil scan QR (device_id), jadi otomatis valid per nomor.</p>
       </div>
       <div class="bg-slate-900/60 border border-slate-700 rounded-xl px-3.5 py-2.5 text-[11px] text-slate-400">
         Nomor pengirim tidak diketik di sini. Nomor diambil otomatis dari hasil scan QR di panel <span class="text-slate-200">Koneksi WhatsApp</span> di bawah.
@@ -32,7 +33,7 @@
       <div>
         <label class="block text-xs font-semibold text-slate-300 mb-1.5">URL Gateway (untuk QR)</label>
         <input type="url" name="wa_gateway_url" value="{{ old('wa_gateway_url', $cfg['wa_gateway_url']) }}" placeholder="https://gateway.billnesia.com" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500">
-        <p class="text-[11px] text-slate-500 mt-1.5">Basis URL gateway Node (BillNesia), dipakai untuk <span class="font-mono text-slate-300">GET /qr/:deviceId</span>. Boleh dikosongkan bila tidak perlu memindai QR dari sini.</p>
+        <p class="text-[11px] text-slate-500 mt-1.5">Basis URL gateway Node (BillNesia), dipakai untuk <span class="font-mono text-slate-300">GET /qr/:deviceId</span> dan <span class="font-mono text-slate-300">POST /send</span>. Bila diisi, pengiriman memakai sesi hasil scan QR tanpa API Key.</p>
       </div>
 
       <div class="border-t border-slate-700/60 pt-4 mt-1 flex flex-col gap-3">
@@ -374,6 +375,20 @@
     <p class="text-[11px] text-slate-500 mb-4">Kirim pesan uji ke satu nomor tertentu, atau ke nomor HP orang tua/wali yang sudah terdaftar di data siswa (bisa banyak sekaligus).</p>
     <form action="{{ route('whatsapp.uji') }}" method="POST" class="flex flex-col gap-4" id="form-uji">@csrf
       <div>
+        <label for="sesi-uji" class="block text-xs font-semibold text-slate-300 mb-1.5">Sesi Pengirim WhatsApp</label>
+        <select name="sesi" id="sesi-uji" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500">
+          <option value="">— Pilih sesi WhatsApp aktif —</option>
+          @foreach ($sesiWa as $s)
+          <option value="{{ $s['kelas'] }}" data-device="{{ $s['device'] }}" @selected(old('sesi') === (string) $s['kelas'])>{{ $s['label'] }}{{ $s['nomor'] ? ' — '.$s['nomor'] : '' }}</option>
+          @endforeach
+        </select>
+        <p id="sesi-uji-info" class="text-[11px] text-slate-500 mt-1.5">Pilih sesi kelas (atau Pusat) yang sudah tersambung di tab Konfigurasi. Pesan uji dikirim memakai nomor sesi ini.</p>
+        @if ($sesiWa->isEmpty())
+        <p class="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2 mt-1.5">Belum ada sesi WhatsApp tersambung. Pindai QR sesi di tab Konfigurasi terlebih dahulu.</p>
+        @endif
+      </div>
+
+      <div>
         <label class="block text-xs font-semibold text-slate-300 mb-1.5">Tujuan Pengiriman</label>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <label class="flex items-start gap-2.5 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 cursor-pointer hover:border-indigo-500/60 has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-500/10 transition-colors">
@@ -485,6 +500,44 @@
     var form = document.getElementById('form-uji');
     if (!form) return;
 
+    // Persempit daftar sesi ke yang benar-benar tersambung saat ini.
+    var sesiSel = document.getElementById('sesi-uji');
+    var sesiInfo = document.getElementById('sesi-uji-info');
+    if (sesiSel) {
+      fetch('{{ route('whatsapp.status') }}', { headers: { 'Accept': 'application/json' } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d || d.gateway === false) {
+            sesiInfo.textContent = 'URL Gateway belum diisi, daftar sesi memakai nomor yang tersimpan.';
+            return;
+          }
+          var semua = (d && d.sesi) || {};
+          var aktif = 0;
+          Array.prototype.forEach.call(sesiSel.options, function (o) {
+            if (!o.value) return;
+            var s = semua[o.getAttribute('data-device')] || {};
+            var nyambung = s.status === 'connected';
+            o.disabled = !nyambung;
+            o.hidden = !nyambung;
+            if (nyambung) aktif++;
+          });
+          if (sesiSel.value && sesiSel.selectedOptions[0] && sesiSel.selectedOptions[0].disabled) {
+            sesiSel.value = '';
+          }
+          if (aktif === 0) {
+            sesiSel.value = '';
+            sesiInfo.textContent = 'Tidak ada sesi WhatsApp yang tersambung saat ini. Pindai QR di tab Konfigurasi terlebih dahulu.';
+            sesiInfo.className = 'text-[11px] text-rose-300 mt-1.5';
+          } else {
+            sesiInfo.textContent = aktif + ' sesi tersambung. Pilih salah satu sebelum mengirim pesan uji.';
+            sesiInfo.className = 'text-[11px] text-emerald-300 mt-1.5';
+          }
+        })
+        .catch(function () {
+          sesiInfo.textContent = 'Status sesi tidak bisa dimuat. Daftar memakai nomor yang tersimpan.';
+        });
+    }
+
     var boxNomor = document.getElementById('mode-nomor');
     var boxSiswa = document.getElementById('mode-siswa');
     var inputNomor = document.getElementById('tujuan-uji');
@@ -580,6 +633,15 @@
     }
 
     form.addEventListener('submit', function (e) {
+      if (sesiSel && !sesiSel.value) {
+        e.preventDefault();
+        sesiSel.focus();
+        if (sesiInfo) {
+          sesiInfo.textContent = 'Pilih sesi WhatsApp aktif dulu sebelum mengirim pesan uji.';
+          sesiInfo.className = 'text-[11px] text-rose-300 mt-1.5';
+        }
+        return;
+      }
       var dipilih = form.querySelector('input[name="mode"]:checked');
       var mode = dipilih ? dipilih.value : 'nomor';
       if (mode === 'nomor' && !(inputNomor.value || '').trim()) {

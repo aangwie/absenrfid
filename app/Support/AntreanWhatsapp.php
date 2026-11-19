@@ -74,6 +74,15 @@ class AntreanWhatsapp
             ? self::deviceKelas((int) $kelasId)
             : self::DEVICE_PUSAT;
 
+        // Bila URL Gateway diisi, kirim langsung ke endpoint /send milik
+        // gateway. Endpoint ini memakai device_id sesi hasil scan, jadi tidak
+        // perlu API Key per nomor. API Key hanya dipakai untuk wa_url kustom.
+        $gateway = trim((string) ($pusat['wa_gateway_url'] ?? ''));
+        $sesi['pakai_gateway'] = $gateway !== '';
+        $sesi['url_kirim'] = $gateway !== ''
+            ? rtrim($gateway, '/').'/send'
+            : $sesi['wa_url'];
+
         return $sesi;
     }
 
