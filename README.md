@@ -160,7 +160,7 @@ Sumber aplikasi ada di [`mobile-app/`](mobile-app) (Flutter + Material 3). Pandu
 
 Fitur: login akun Laravel, dashboard hari ini, daftar/cari/filter siswa, tambah/edit/hapus siswa + foto, dan scan kartu RFID lewat NFC HP. Semua kartu NFC didukung dengan mode 8H10D (4 byte → 10 digit) dan 6H8D (3 byte → 8 digit). Kunci utama RFID adalah desimal **reverse / little-endian**, contoh UID `85 33 92 AA` → `2861708165`; varian big-endian lama (`2234749610`) tetap dikenali server lewat `app/Support/RfidTag.php`. Saat edit, RFID lama tetap diizinkan.
 
-Versi **V.26.12.2** memakai server default `https://absen.smpn6sudimoro-pct.sch.id`. URL server disembunyikan di layar login dan hanya muncul setelah checkbox **Gunakan URL server manual** dicentang (juga di **Akun → Ubah URL Server**). Aplikasi memeriksa rilis GitHub `mobile-v*` secara otomatis (maksimal tiap 6 jam) dan menawarkan unduhan APK pembaruan sesuai ABI. Tampilan admin web (form, card, tombol) memakai tema colorful gradasi.
+Versi **V.26.12.2** memakai server default `https://absen.smpn6sudimoro-pct.sch.id`. URL server disembunyikan di layar login dan hanya muncul setelah checkbox **Gunakan URL server manual** dicentang (juga di **Akun → Ubah URL Server**). Aplikasi memeriksa rilis GitHub `mobile-v*` secara otomatis (maksimal tiap 6 jam) dan menawarkan unduhan APK pembaruan sesuai ABI. Tampilan admin web, halaman depan (kios absensi), dan halaman login memakai tema colorful gradasi.
 
 Migrasi baru menambah kolom `users.api_token` (hash SHA-256 token). Jalankan `php artisan migrate --force`. Untuk pengembangan lokal, centang URL manual lalu isi:
 
