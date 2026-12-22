@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Kelas;
 use App\Models\Siswa;
 use App\Support\FotoWebp;
+use App\Support\RfidTag;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use ZipArchive;
 
 class SiswaController extends Controller
@@ -75,6 +77,9 @@ class SiswaController extends Controller
             return redirect()->route('kelas.index', ['need' => 1]);
         }
         $data = $request->validate($this->rules(), $this->messages());
+        if (RfidTag::cari($data['rfid_tag']) !== null) {
+            throw ValidationException::withMessages(['rfid_tag' => 'RFID sudah dipakai siswa lain.']);
+        }
         $data['foto'] = $this->simpanFoto($request);
         if ($data['foto'] === null) {
             unset($data['foto']);
@@ -99,6 +104,9 @@ class SiswaController extends Controller
             return redirect()->route('kelas.index', ['need' => 1]);
         }
         $data = $request->validate($this->rules($siswa->id), $this->messages());
+        if (RfidTag::cari($data['rfid_tag'], $siswa->id) !== null) {
+            throw ValidationException::withMessages(['rfid_tag' => 'RFID sudah dipakai siswa lain.']);
+        }
         $fotoLama = $siswa->foto;
         $foto = $this->simpanFoto($request);
         if ($foto !== null) {
@@ -130,6 +138,10 @@ class SiswaController extends Controller
             'rfid_tag.max' => 'RFID maks 50 karakter.',
             'rfid_tag.unique' => 'RFID sudah dipakai siswa lain.',
         ]);
+
+        if (RfidTag::cari($data['rfid_tag'], $siswa->id) !== null) {
+            throw ValidationException::withMessages(['rfid_tag' => 'RFID sudah dipakai siswa lain.']);
+        }
 
         $nisnLama = $siswa->nisn;
 
@@ -228,9 +240,20 @@ class SiswaController extends Controller
         if ($tag === '') {
             return response()->json(['exists' => false]);
         }
-        $s = Siswa::where('rfid_tag', $tag)->when($request->filled('ignore_id'), fn ($q) => $q->where('id', '!=', $request->query('ignore_id')))->first(['nama', 'nisn']);
+        $ignoreId = $request->filled('ignore_id') ? (int) $request->query('ignore_id') : null;
+        $s = RfidTag::cari($tag, $ignoreId);
+        if (! $s) {
+            $s = Siswa::where('rfid_tag', $tag)
+                ->when($ignoreId !== null, fn ($q) => $q->where('id', '!=', $ignoreId))
+                ->first(['nama', 'nisn', 'rfid_tag']);
+        }
 
-        return response()->json(['exists' => (bool) $s, 'nama' => $s->nama ?? null, 'nisn' => $s->nisn ?? null]);
+        return response()->json([
+            'exists' => (bool) $s,
+            'nama' => $s->nama ?? null,
+            'nisn' => $s->nisn ?? null,
+            'tag' => $s->rfid_tag ?? null,
+        ]);
     }
 
     public function template()
@@ -272,7 +295,7 @@ class SiswaController extends Controller
 
                 continue;
             }
-            if (Siswa::where('rfid_tag', $rfid)->where('nisn', '!=', $nisn)->exists()) {
+            if (Siswa::whereIn('rfid_tag', RfidTag::varian($rfid))->where('nisn', '!=', $nisn)->exists()) {
                 $fail[] = "Baris $line: RFID $rfid dipakai siswa lain.";
 
                 continue;

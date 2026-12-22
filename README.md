@@ -20,7 +20,7 @@ Absensi sekolah via RFID / NISN. Laravel 12 + MySQL. Timezone default `Asia/Jaka
 - `/profil` update nama/password. `/login` email+password.
 - `/api/tap` + `/api/ping` untuk perangkat **ESP32 + MFRC522** (header `X-API-Key`, JSON). Kunci per reader dikelola di **Pengaturan → API Perangkat** (tambah/nonaktifkan/regenerasi/hapus + log 50 tap terakhir). Aturan tap sama dengan kios. Dokumentasi: [`docs/api-rfid.md`](docs/api-rfid.md), firmware: [`docs/esp32_tap/esp32_tap.ino`](docs/esp32_tap/esp32_tap.ino), panduan dalam aplikasi: **Dokumentasi → API RFID**.
 
-- **Aplikasi Android V.26.12.1** [`mobile-app/`](mobile-app) (Flutter + Material 3): login token Bearer, dashboard, CRUD siswa, foto, scan kartu RFID via NFC HP menjadi 10 digit desimal big-endian yang sama dengan RC522, server default `https://absen.smpn6sudimoro-pct.sch.id` (URL manual lewat checkbox), dan pembaruan otomatis dari GitHub Release. API mobile: `/api/mobile/*`.
+- **Aplikasi Android V.26.12.2** [`mobile-app/`](mobile-app) (Flutter + Material 3): login token Bearer, dashboard, CRUD siswa, foto, scan semua kartu RFID via NFC HP (mode 8H10D / 6H8D dengan kunci utama desimal little-endian; varian big-endian lama tetap dikenali), server default `https://absen.smpn6sudimoro-pct.sch.id` (URL manual lewat checkbox, URL disembunyikan saat tidak dicentang), dan pembaruan otomatis dari GitHub Release. API mobile: `/api/mobile/*`.
 
 ## Stack
 
@@ -158,9 +158,9 @@ Detail lengkap + contoh firmware: [`docs/api-rfid.md`](docs/api-rfid.md).
 
 Sumber aplikasi ada di [`mobile-app/`](mobile-app) (Flutter + Material 3). Panduan lengkap: [`mobile-app/README.md`](mobile-app/README.md).
 
-Fitur: login akun Laravel, dashboard hari ini, daftar/cari/filter siswa, tambah/edit/hapus siswa + foto, dan scan kartu RFID lewat NFC HP. UID kartu dibaca mentah (big-endian) lalu diubah ke desimal tanpa nol depan sehingga cocok dengan RC522, contoh `85 33 92 AA` → `2234749610`. Saat edit, RFID lama non-10 digit tetap diizinkan.
+Fitur: login akun Laravel, dashboard hari ini, daftar/cari/filter siswa, tambah/edit/hapus siswa + foto, dan scan kartu RFID lewat NFC HP. Semua kartu NFC didukung dengan mode 8H10D (4 byte → 10 digit) dan 6H8D (3 byte → 8 digit). Kunci utama RFID adalah desimal **reverse / little-endian**, contoh UID `85 33 92 AA` → `2861708165`; varian big-endian lama (`2234749610`) tetap dikenali server lewat `app/Support/RfidTag.php`. Saat edit, RFID lama tetap diizinkan.
 
-Versi **V.26.12.1** memakai server default `https://absen.smpn6sudimoro-pct.sch.id`. Di layar login (atau **Akun → Ubah URL Server**) tersedia checkbox **Gunakan URL server manual** untuk server lain/pengembangan. Aplikasi juga memeriksa rilis GitHub `mobile-v*` secara otomatis (maksimal tiap 6 jam) dan menawarkan unduhan APK pembaruan sesuai ABI.
+Versi **V.26.12.2** memakai server default `https://absen.smpn6sudimoro-pct.sch.id`. URL server disembunyikan di layar login dan hanya muncul setelah checkbox **Gunakan URL server manual** dicentang (juga di **Akun → Ubah URL Server**). Aplikasi memeriksa rilis GitHub `mobile-v*` secara otomatis (maksimal tiap 6 jam) dan menawarkan unduhan APK pembaruan sesuai ABI. Tampilan admin web (form, card, tombol) memakai tema colorful gradasi.
 
 Migrasi baru menambah kolom `users.api_token` (hash SHA-256 token). Jalankan `php artisan migrate --force`. Untuk pengembangan lokal, centang URL manual lalu isi:
 

@@ -134,7 +134,7 @@ class NotifikasiAbsensiTest extends TestCase
         $this->actingAs($admin)->get(route('dashboard'))
             ->assertOk()
             ->assertSee('Aplikasi Android Absen RFID')
-            ->assertSee('V.26.12.1')
+            ->assertSee('V.26.12.2')
             ->assertSee('absenrfid-v8.apk')
             ->assertSee('downloads/android/absenrfid-v8.apk');
     }

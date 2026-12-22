@@ -17,12 +17,12 @@
             <div>
                 <div class="flex flex-wrap items-center gap-2">
                     <h2 class="text-base font-bold text-white">Aplikasi Android Absen RFID</h2>
-                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/20 text-white">V.26.12.1</span>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/20 text-white">V.26.12.2</span>
                     <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-300/20 text-emerald-100 border border-emerald-200/30">Update otomatis</span>
                 </div>
                 <p class="text-xs text-white/80 mt-1 max-w-2xl leading-relaxed">
-                    Kelola siswa dan scan kartu RFID lewat NFC HP. UID dikonversi ke desimal big-endian sehingga sama dengan reader RC522.
-                    Aplikasi memeriksa pembaruan otomatis dan mengunduh APK terbaru dari GitHub Release.
+                    Kelola siswa (tambah/edit/hapus) dan scan semua kartu NFC: mode 8H10D (4 byte) atau 6H8D (3 byte) dengan kunci utama desimal little-endian (reverse byte).
+                    Varian big-endian lama tetap dikenali server. Aplikasi memeriksa pembaruan otomatis dan mengunduh APK terbaru dari GitHub Release.
                 </p>
             </div>
         </div>

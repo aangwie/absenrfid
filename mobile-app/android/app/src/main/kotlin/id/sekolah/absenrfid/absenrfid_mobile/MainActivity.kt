@@ -17,11 +17,12 @@ import java.io.File
 /**
  * Jembatan native untuk aplikasi Absen RFID.
  *
- * Channel NFC membaca UID mentah kartu (Tag.id) dalam urutan byte apa adanya,
- * lalu mengirimkannya sebagai hex ke Dart. Konversi ke desimal big-endian
- * dilakukan di Dart (NfcTag.decimal) sehingga hasilnya sama dengan firmware
- * RC522:
- *   uid = (uid << 8) | uidByte[i]  ->  contoh 853392AA = 2234749610
+ * Channel NFC membaca UID mentah kartu (Tag.id) dari SEMUA teknologi kartu
+ * (NFC-A/B/F/V/Barcode) dalam urutan byte apa adanya, lalu mengirimkannya
+ * sebagai hex ke Dart. Kunci utama RFID dihitung di Dart dengan urutan byte
+ * dibalik (reverse / little-endian): 8H10D (4 byte -> 10 digit) dan 6H8D
+ * (3 byte -> 8 digit). Varian big-endian lama (RC522) tetap dihitung untuk
+ * kompatibilitas data lama.
  *
  * Channel APP menyediakan info versi/ABI dan pemasangan APK pembaruan yang
  * diunduh aplikasi dari GitHub Release.
@@ -95,6 +96,7 @@ class MainActivity : FlutterActivity() {
             NfcAdapter.FLAG_READER_NFC_B or
             NfcAdapter.FLAG_READER_NFC_F or
             NfcAdapter.FLAG_READER_NFC_V or
+            NfcAdapter.FLAG_READER_NFC_BARCODE or
             NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK or
             NfcAdapter.FLAG_READER_NO_PLATFORM_SOUNDS
         adapter.enableReaderMode(this, { tag -> onTagDiscovered(tag) }, flags, null)
@@ -124,7 +126,13 @@ class MainActivity : FlutterActivity() {
         val id = tag.id ?: return
         if (id.isEmpty()) return
         val hex = id.joinToString("") { "%02X".format(it) }
-        val payload = mapOf("uidHex" to hex, "byteLength" to id.size)
+        val reversedHex = id.reversed().joinToString("") { "%02X".format(it) }
+        val payload = mapOf(
+            "uidHex" to hex,
+            "reversedHex" to reversedHex,
+            "byteLength" to id.size,
+            "techList" to tag.techList.toList(),
+        )
         mainHandler.post {
             val r = pendingResult ?: return@post
             pendingResult = null

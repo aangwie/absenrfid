@@ -2,11 +2,21 @@
 @section('title', 'Dashboard Admin')
 @section('content')
   <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
-    @foreach ([['Total Siswa', $totalSiswa, 'text-white', 'Terdaftar di DB', 'total'], ['Siswa Masuk', $masukHariIni, 'text-emerald-400', 'Kehadiran hari ini', 'masuk'], ['Sudah Pulang', $pulangHariIni, 'text-indigo-400', 'Gate Out', 'pulang'], ['Terlambat', $terlambatHariIni, 'text-amber-400', '> 07:00 WIB', 'terlambat'], ['Belum Absen', $belumAbsen, 'text-rose-400', 'Tanpa keterangan', 'belum']] as [$label, $val, $cls, $sub, $id])
-    <div class="bg-slate-800/70 border border-slate-700/80 rounded-xl p-4">
-      <p class="text-xs font-medium text-slate-400">{{ $label }}</p>
-      <h3 id="stat-{{ $id }}" class="text-2xl font-bold mt-1 {{ $cls }}">{{ $val }}</h3>
-      <span class="text-[11px] text-slate-500">{{ $sub }}</span>
+    @foreach ([
+      ['Total Siswa', $totalSiswa, 'from-indigo-600 via-violet-600 to-fuchsia-600', 'Terdaftar di DB', 'total', '👥'],
+      ['Siswa Masuk', $masukHariIni, 'from-emerald-600 via-teal-500 to-cyan-500', 'Kehadiran hari ini', 'masuk', '🟢'],
+      ['Sudah Pulang', $pulangHariIni, 'from-sky-600 via-blue-600 to-indigo-600', 'Gate Out', 'pulang', '🏠'],
+      ['Terlambat', $terlambatHariIni, 'from-amber-500 via-orange-500 to-rose-500', '> 07:00 WIB', 'terlambat', '⏰'],
+      ['Belum Absen', $belumAbsen, 'from-rose-600 via-pink-600 to-fuchsia-600', 'Tanpa keterangan', 'belum', '📋'],
+    ] as [$label, $val, $grad, $sub, $id, $ikon])
+    <div class="relative overflow-hidden rounded-2xl p-4 bg-gradient-to-br {{ $grad }} border border-white/15 shadow-lg shadow-indigo-950/40">
+      <div class="absolute -right-5 -top-6 w-20 h-20 rounded-full bg-white/10"></div>
+      <div class="flex items-start justify-between gap-2">
+        <p class="text-xs font-bold text-white/85 uppercase tracking-wide">{{ $label }}</p>
+        <span class="text-lg leading-none drop-shadow">{{ $ikon }}</span>
+      </div>
+      <h3 id="stat-{{ $id }}" class="text-2xl font-black mt-2 text-white drop-shadow-sm">{{ $val }}</h3>
+      <span class="text-[11px] font-medium text-white/75">{{ $sub }}</span>
     </div>
     @endforeach
   </div>
@@ -14,7 +24,7 @@
   @include('partials.android-app')
 
   <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <div class="lg:col-span-2 bg-slate-800/80 border border-slate-700 rounded-2xl p-5 shadow-xl flex flex-col gap-4">
+    <div class="card-pop lg:col-span-2 bg-slate-800/80 border border-slate-700 rounded-2xl p-5 shadow-xl flex flex-col gap-4">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-2 border-b border-slate-700/80">
         <h2 class="text-base font-semibold text-white">Rekap Hari Ini</h2>
         <div id="rekap-tabs" class="flex items-center gap-1 bg-slate-900/80 p-1 rounded-xl border border-slate-700/60 overflow-x-auto text-xs font-semibold">
@@ -64,7 +74,7 @@
       <script>(function(){var b=document.getElementById('rekap-body'),r=Array.prototype.slice.call(b.querySelectorAll('tr[data-nama]')),q=document.getElementById('rekap-q'),kf=document.getElementById('rekap-kelas'),info=document.getElementById('rekap-info'),per=document.getElementById('rekap-per'),pv=document.getElementById('rekap-prev'),nx=document.getElementById('rekap-next'),pg=document.getElementById('rekap-pages'),em=document.getElementById('rekap-empty'),tb=document.getElementById('rekap-tabs'),f='semua',p=1;function NP(a,t){var w=5,m=Math.max(1,a-Math.floor(w/2)),s=Math.min(t,m+w-1);m=Math.max(1,s-w+1);var h=[];if(m>1){h.push(1);if(m>2)h.push('…')}for(var n=m;n<=s;n++)h.push(n);if(s<t){if(s<t-1)h.push('…');h.push(t)}return h}Array.from(new Set(r.map(function(x){return x.dataset.kelas}))).sort().forEach(function(k){var o=document.createElement('option');o.value=k;o.textContent='Filter Kelas: '+k;kf.appendChild(o)});function R(){var s=q.value.toLowerCase(),L=r.filter(function(x){var a=!s||x.dataset.nama.indexOf(s)!==-1,b=kf.value==='Semua'||x.dataset.kelas===kf.value,h=x.dataset.hari,c=f==='semua'||(f==='masuk'?(h==='Masuk'||h==='Pulang'):f==='pulang'?h==='Pulang':f==='terlambat'?x.dataset.telat==='1':h==='Belum Absen');return a&&b&&c}),n=parseInt(per.value,10)||10,tp=Math.max(1,Math.ceil(L.length/n));p=Math.min(Math.max(1,p),tp);r.forEach(function(x){x.style.display='none'});var S=L.slice((p-1)*n,p*n);S.forEach(function(x,i){x.style.display='';x.cells[0].textContent=(p-1)*n+i+1});em.classList.toggle('hidden',L.length>0);info.textContent='Menampilkan '+(L.length?(p-1)*n+1:0)+'–'+Math.min(p*n,L.length)+' dari '+L.length+' data';pv.disabled=p<=1;nx.disabled=p>=tp;pg.innerHTML='';NP(p,tp).forEach(function(y){if(y==='…'){var d=document.createElement('span');d.textContent='…';d.className='px-2 py-1.5 text-slate-500';pg.appendChild(d);return}var o=document.createElement('button');o.textContent=y;o.className='px-3 py-1.5 rounded-lg border '+(y===p?'bg-indigo-600 text-white border-indigo-600':'bg-slate-900 border-slate-700');o.onclick=function(){p=y;R()};pg.appendChild(o)})}q.addEventListener('input',function(){p=1;R()});kf.addEventListener('change',function(){p=1;R()});per.addEventListener('change',function(){p=1;R()});pv.onclick=function(){p--;R()};nx.onclick=function(){p++;R()};tb.querySelectorAll('button').forEach(function(o){o.onclick=function(){f=o.dataset.f;p=1;tb.querySelectorAll('button').forEach(function(x){x.className='px-3 py-1.5 rounded-lg text-slate-400 whitespace-nowrap'});o.className='px-3 py-1.5 rounded-lg bg-indigo-600 text-white whitespace-nowrap';R()}});R();window.__rekapR=R})();</script>
     </div>
     <div class="flex flex-col gap-6">
-      <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-5">
+      <div class="card-pop card-emerald bg-slate-800/80 border border-slate-700 rounded-2xl p-5">
         <h2 class="text-base font-semibold text-white mb-1">Catat Masuk / Pulang</h2>
         <p class="text-[11px] text-slate-500 mb-3">Sama seperti kios: tap pertama = Masuk, tap kedua = Pulang. Jam buka {{ ($rentang['masuk_mulai'] ?? '06:30').'–'.($rentang['pulang_selesai'] ?? '14:30') }}.</p>
         @if (! ($boleh ?? true))
@@ -82,7 +92,7 @@
           @endif
         @endif
         <form id="tap-form" method="POST" action="{{ route('tap') }}" class="flex flex-col gap-2">@csrf
-          <input id="tap-input" name="tag" required autofocus autocomplete="off" placeholder="{{ ($boleh ?? true) ? 'Tempel / ketik RFID / NISN lalu Enter...' : 'Di luar jam absensi — input dikunci...' }}" {{ ($boleh ?? true) ? '' : 'disabled' }} class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-mono disabled:opacity-50 disabled:cursor-not-allowed">
+          <input id="tap-input" name="tag" required autofocus autocomplete="off" placeholder="{{ ($boleh ?? true) ? 'Tempel kartu / ketik RFID (8H10D / 6H8D) lalu Enter...' : 'Di luar jam absensi — input dikunci...' }}" {{ ($boleh ?? true) ? '' : 'disabled' }} class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-mono disabled:opacity-50 disabled:cursor-not-allowed">
           <button {{ ($boleh ?? true) ? '' : 'disabled' }} class="bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold px-4 py-2 rounded-xl disabled:opacity-40 disabled:cursor-not-allowed">Catat Tap</button>
         </form>
         @include('partials.nfc-helper')
@@ -109,7 +119,7 @@
         </script>
         <p class="text-[11px] text-slate-500 mt-2">Gunakan reader USB fisik, OTG di HP, atau Scan NFC HP (Chrome Android).</p>
       </div>
-      <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-5">
+      <div class="card-pop card-amber bg-slate-800/80 border border-slate-700 rounded-2xl p-5">
         <h2 class="text-base font-semibold text-white mb-3">Tap Terakhir</h2>
         <div id="terakhir-list">
         @forelse ($terakhirTap as $t)
@@ -121,7 +131,7 @@
         @empty<p class="text-xs text-slate-500">Belum ada tap hari ini.</p>@endforelse
         </div>
       </div>
-      <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-5">
+      <div class="card-pop card-cyan bg-slate-800/80 border border-slate-700 rounded-2xl p-5">
         <h2 class="text-base font-semibold text-white mb-3">Siswa per Kelas</h2>
         @foreach ($perKelas as $k)
         <div class="flex items-center justify-between py-1.5 text-xs border-b border-slate-700/50">

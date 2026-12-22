@@ -4,21 +4,55 @@ import 'package:flutter/services.dart';
 
 /// Hasil pembacaan UID kartu NFC.
 ///
-/// [uidHex] adalah byte UID apa adanya dari kartu (big-endian / urutan baca
-/// kartu). Konversi ke desimal memakai [uidToDecimal] agar sama persis dengan
-/// firmware RC522: `uid = (uid << 8) | uidByte[i]`, lalu dicetak `%llu`.
+/// [uidHex] adalah byte UID apa adanya dari kartu (urutan baca kartu /
+/// big-endian). Kunci utama RFID ([key]) memakai urutan **reverse /
+/// little-endian** sehingga cocok dengan mode baca 8H10D (UID 4 byte → 10
+/// digit) dan 6H8D (UID 3 byte → 8 digit). [decimalBigEndian] tetap tersedia
+/// untuk kompatibilitas dengan data lama hasil reader RC522.
 class NfcTag {
   final String uidHex;
   final int byteLength;
 
   const NfcTag({required this.uidHex, required this.byteLength});
 
-  String get decimal => uidToDecimal(uidHex);
+  String get _bersih => uidHex.replaceAll(RegExp(r'[^0-9A-Fa-f]'), '').toUpperCase();
 
-  bool get isTenDigits => decimal.length == 10;
+  /// Byte UID dalam urutan terbalik (little-endian), tanpa spasi.
+  String get reversedHex {
+    final bersih = _bersih;
+    if (bersih.isEmpty || bersih.length.isOdd) {
+      throw const FormatException('UID kartu kosong.');
+    }
+    final bytes = <String>[];
+    for (var i = 0; i < bersih.length; i += 2) {
+      bytes.add(bersih.substring(i, i + 2));
+    }
+    return bytes.reversed.join();
+  }
 
-  String get hexTampil {
-    final bersih = uidHex.toUpperCase();
+  /// Kunci utama RFID: desimal little-endian, dipadankan ke panjang
+  /// 10 digit untuk kartu 4 byte (8H10D) dan 8 digit untuk kartu 3 byte
+  /// (6H8D). Kartu dengan UID lebih panjang (mis. 7 byte) juga didukung.
+  String get key => uidToDecimalReversed(uidHex, byteLength: byteLength);
+
+  /// Alias [key] agar pemanggil lama tetap membaca kunci utama little-endian.
+  String get decimal => key;
+
+  /// Desimal big-endian (format lama RC522), tanpa nol di depan.
+  String get decimalBigEndian => uidToDecimal(uidHex);
+
+  /// Label format kartu, mis. `8H10D`, `6H8D`, atau `14H17D`.
+  String get formatLabel => '${_bersih.length}H${key.length}D';
+
+  bool get isTenDigits => key.length == 10;
+  bool get isEightDigits => key.length == 8;
+  bool get isSupported => byteLength >= 1 && byteLength <= 10;
+
+  String get hexTampil => _formatHex(_bersih);
+
+  String get hexTerbalikTampil => _formatHex(reversedHex);
+
+  static String _formatHex(String bersih) {
     final buffer = StringBuffer();
     for (var i = 0; i < bersih.length; i += 2) {
       if (i > 0) buffer.write(' ');
@@ -37,6 +71,45 @@ String uidToDecimal(String hex) {
     throw const FormatException('UID kartu kosong.');
   }
   return BigInt.parse(bersih, radix: 16).toString();
+}
+
+/// Konversi UID hex ke desimal **little-endian** (byte dibalik).
+///
+/// Contoh: `853392AA` -> `AA923385` -> `2861708165` (8H10D).
+/// UID 3 byte `A1B2C3` -> `C3B2A1` -> `12825249` (6H8D, 8 digit).
+/// Hasil dipadankan dengan nol di depan sesuai panjang maksimum desimal
+/// kartu (10 digit untuk 4 byte, 8 digit untuk 3 byte, 17 digit untuk 7 byte)
+/// agar kunci konsisten.
+String uidToDecimalReversed(String hex, {int? byteLength, bool pad = true}) {
+  final bersih = hex.replaceAll(RegExp(r'[^0-9A-Fa-f]'), '');
+  if (bersih.isEmpty || bersih.length.isOdd) {
+    throw const FormatException('UID kartu kosong.');
+  }
+  final bytes = <String>[];
+  for (var i = 0; i < bersih.length; i += 2) {
+    bytes.add(bersih.substring(i, i + 2));
+  }
+  final reversed = bytes.reversed.join();
+  final dec = BigInt.parse(reversed, radix: 16).toString();
+  final len = byteLength ?? (bersih.length ~/ 2);
+  final maxDigits = _maxDigitsForBytes(len);
+  if (pad && maxDigits > dec.length) {
+    return dec.padLeft(maxDigits, '0');
+  }
+  return dec;
+}
+
+int _maxDigitsForBytes(int bytes) {
+  if (bytes <= 0) return 0;
+  // ceil(hexLength * log10(16)); 8 hex -> 10 digit, 6 hex -> 8 digit.
+  return ((bytes * 2) * 1.2041199826559248).ceil();
+}
+
+/// Validasi kunci RFID hasil scan: 6–25 digit angka (mendukung 6H8D, 8H10D,
+/// dan UID kartu yang lebih panjang).
+bool isValidRfidKey(String value) {
+  final t = value.replaceAll(RegExp(r'[^0-9]'), '');
+  return t == value.trim() && t.length >= 6 && t.length <= 25;
 }
 
 class NfcException implements Exception {
@@ -100,7 +173,9 @@ class NfcService {
       try {
         final tag = NfcTag(uidHex: hex, byteLength: len);
         // Validasi konversi lebih awal.
-        tag.decimal;
+        if (tag.key.isEmpty) {
+          throw const FormatException('UID kartu kosong.');
+        }
         completer.complete(tag);
       } catch (_) {
         completer.completeError(

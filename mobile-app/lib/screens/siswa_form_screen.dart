@@ -156,7 +156,7 @@ class _SiswaFormScreenState extends State<SiswaFormScreen> {
       }
     });
     _rfidDebounce?.cancel();
-    if (v.length == 10) {
+    if (isValidRfidKey(v)) {
       _rfidDebounce = Timer(const Duration(milliseconds: 450), () => _cekRfidDuplikat(v));
     }
   }
@@ -198,27 +198,21 @@ class _SiswaFormScreenState extends State<SiswaFormScreen> {
     try {
       final tag = await _nfc.scan(timeout: const Duration(seconds: 30));
       if (!mounted) return;
-      final decimal = tag.decimal;
-      if (decimal.length == 10) {
-        _rfidCtrl.text = decimal;
-        _rfidCtrl.selection = TextSelection.collapsed(offset: decimal.length);
-        if (!mounted) return;
-        setState(() {
-          _scanning = false;
-          _rfidWarning = null;
-          _rfidInfo =
-              'Kartu terbaca: UID ${tag.hexTampil} (${tag.byteLength} byte) → desimal $decimal. Sama dengan pembacaan RC522.';
-        });
-        await _cekRfidDuplikat(decimal);
-      } else {
-        final pesan = decimal.length > 10
-            ? 'UID ${tag.byteLength} byte (${tag.hexTampil}) menghasilkan desimal $decimal (>10 digit). Gunakan kartu MIFARE 4 byte seperti yang dibaca RC522.'
-            : 'UID ${tag.hexTampil} menghasilkan desimal $decimal (${decimal.length} digit). Diperlukan RFID 10 digit agar sama dengan format RC522.';
-        setState(() {
-          _scanning = false;
-          _rfidWarning = pesan;
-        });
-      }
+      // Semua kartu NFC diterima: 3 byte (6H8D), 4 byte (8H10D), 7 byte, dst.
+      // Kunci utama memakai urutan byte reverse / little-endian.
+      final key = tag.key;
+      final legacy = tag.decimalBigEndian;
+      _rfidCtrl.text = key;
+      _rfidCtrl.selection = TextSelection.collapsed(offset: key.length);
+      if (!mounted) return;
+      setState(() {
+        _scanning = false;
+        _rfidWarning = null;
+        _rfidInfo =
+            'Kartu terbaca: UID ${tag.hexTampil} (${tag.byteLength} byte, ${tag.formatLabel}) → kunci little-endian $key'
+            '${legacy != key ? ' • big-endian lama: $legacy' : ''}.';
+      });
+      await _cekRfidDuplikat(key);
     } on NfcException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -289,10 +283,10 @@ class _SiswaFormScreenState extends State<SiswaFormScreen> {
   String? _validateRfid(String? value) {
     final t = (value ?? '').trim();
     if (t.isEmpty) return 'RFID wajib diisi.';
-    if (!RegExp(r'^[0-9]+$').hasMatch(t)) return 'RFID hanya angka.';
     final unchanged = _isEdit && t == _originalRfid;
-    if (!unchanged && t.length != 10) {
-      return 'RFID harus 10 digit angka (scan NFC / RC522).';
+    if (!unchanged && !RegExp(r'^[0-9]+$').hasMatch(t)) return 'RFID hanya angka.';
+    if (!unchanged && !isValidRfidKey(t)) {
+      return 'RFID harus 6–25 digit angka (6H8D / 8H10D hasil scan NFC).';
     }
     if (t.length > 50) return 'RFID maks 50 karakter.';
     return null;
@@ -423,10 +417,10 @@ class _SiswaFormScreenState extends State<SiswaFormScreen> {
                     TextFormField(
                       controller: _rfidCtrl,
                       keyboardType: TextInputType.number,
-                      maxLength: 10,
+                      maxLength: 25,
                       inputFormatters: [
                         FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(10),
+                        LengthLimitingTextInputFormatter(25),
                       ],
                       style: const TextStyle(
                         fontFamily: 'monospace',
@@ -435,14 +429,14 @@ class _SiswaFormScreenState extends State<SiswaFormScreen> {
                         letterSpacing: 1.2,
                       ),
                       decoration: InputDecoration(
-                        labelText: 'RFID Tag (10 digit angka)',
-                        hintText: '2234749610',
+                        labelText: 'RFID Tag (6H8D / 8H10D little-endian)',
+                        hintText: '2861708165',
                         counterText: '',
                         prefixIcon: const Icon(Icons.nfc_rounded),
                         errorText: _serverErrors['rfid_tag'],
                         helperText: _isEdit
-                            ? 'Nilai lama tetap boleh dipakai; RFID baru wajib 10 digit.'
-                            : 'Harus tepat 10 digit angka hasil scan NFC / RC522.',
+                            ? 'Nilai lama tetap boleh dipakai; RFID baru 6–25 digit hasil scan NFC.'
+                            : '8 digit (6H8D) atau 10 digit (8H10D) dari scan NFC, urutan little-endian.',
                       ),
                       validator: _validateRfid,
                     ),
@@ -846,7 +840,7 @@ class _SiswaFormScreenState extends State<SiswaFormScreen> {
                           ),
                           SizedBox(height: 1),
                           Text(
-                            'UID 4 byte → desimal big-endian, sama dengan RC522',
+                            'Semua kartu • 8H10D / 6H8D • kunci little-endian',
                             style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600),
                           ),
                         ],
@@ -882,11 +876,11 @@ class _SiswaFormScreenState extends State<SiswaFormScreen> {
                       Text(
                         _scanning
                             ? 'Tempelkan kartu ke bagian belakang HP...'
-                            : current.length == 10
-                                ? '10 digit angka siap digunakan'
+                            : isValidRfidKey(current)
+                                ? '${current.length} digit • kunci little-endian siap digunakan'
                                 : current.isEmpty
                                     ? 'Belum ada kartu discan'
-                                    : '${current.length} digit — menunggu input 10 digit',
+                                    : '${current.length} digit — ketuk scan untuk membaca kartu',
                         textAlign: TextAlign.center,
                         style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w600),
                       ),
@@ -923,7 +917,7 @@ class _SiswaFormScreenState extends State<SiswaFormScreen> {
                   Text(
                     _nfcStatus == 'disabled'
                         ? 'NFC nonaktif di HP ini. Aktifkan NFC di Pengaturan untuk scan kartu.'
-                        : 'HP ini tidak memiliki NFC. Isi RFID 10 digit secara manual.',
+                        : 'HP ini tidak memiliki NFC. Isi RFID 8/10 digit secara manual.',
                     style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600, height: 1.35),
                   ),
                 ],

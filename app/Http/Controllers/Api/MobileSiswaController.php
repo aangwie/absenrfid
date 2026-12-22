@@ -8,15 +8,17 @@ use App\Models\Kelas;
 use App\Models\Pengaturan;
 use App\Models\Siswa;
 use App\Support\FotoWebp;
+use App\Support\RfidTag;
 use App\Support\WaktuAbsensi;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * CRUD siswa untuk aplikasi Android (mobile-app).
  *
- * RFID divalidasi tepat 10 digit angka agar konsisten dengan hasil scan NFC
- * ponsel Android yang dikonversi ke desimal big-endian seperti firmware RC522.
+ * RFID memakai kunci utama desimal little-endian hasil scan NFC HP (8H10D /
+ * 6H8D). Varian big-endian lama tetap dikenali lewat RfidTag saat cek duplikat.
  */
 class MobileSiswaController extends Controller
 {
@@ -108,7 +110,11 @@ class MobileSiswaController extends Controller
 
     public function store(Request $request)
     {
+        $this->normalisasiRfid($request);
         $data = $request->validate($this->rules(), $this->messages());
+        if (RfidTag::cari($data['rfid_tag']) !== null) {
+            throw ValidationException::withMessages(['rfid_tag' => 'RFID sudah dipakai siswa lain.']);
+        }
         $foto = $this->simpanFoto($request);
         if ($foto !== null) {
             $data['foto'] = $foto;
@@ -124,13 +130,17 @@ class MobileSiswaController extends Controller
 
     public function update(Request $request, Siswa $siswa)
     {
-        // Data lama (mis. RFID 7 digit) tetap boleh disimpan apa adanya;
-        // RFID baru / yang diubah wajib 10 digit angka hasil scan NFC/RC522.
+        $this->normalisasiRfid($request);
+        // Data lama (mis. RFID 7 digit/non-angka) tetap boleh disimpan apa adanya;
+        // RFID baru / yang diubah wajib 6–25 digit angka hasil scan NFC (6H8D/8H10D).
         $rfidRule = trim((string) $request->input('rfid_tag')) === $siswa->rfid_tag
             ? ['required', 'string', 'max:50']
-            : ['required', 'regex:/^[0-9]{10}$/'];
+            : ['required', 'regex:/^[0-9]{6,25}$/'];
 
         $data = $request->validate($this->rules($siswa->id, $rfidRule), $this->messages());
+        if (RfidTag::cari($data['rfid_tag'], $siswa->id) !== null) {
+            throw ValidationException::withMessages(['rfid_tag' => 'RFID sudah dipakai siswa lain.']);
+        }
         $fotoLama = $siswa->foto;
         $foto = $this->simpanFoto($request);
         if ($foto !== null) {
@@ -172,16 +182,26 @@ class MobileSiswaController extends Controller
             return response()->json(['ok' => true, 'exists' => false]);
         }
 
-        $s = Siswa::where('rfid_tag', $tag)
-            ->when($request->filled('ignore_id'), fn ($q) => $q->where('id', '!=', $request->query('ignore_id')))
-            ->first(['nama', 'nisn']);
+        $ignoreId = $request->filled('ignore_id') ? (int) $request->query('ignore_id') : null;
+        $s = RfidTag::cari($tag, $ignoreId);
 
         return response()->json([
             'ok' => true,
             'exists' => (bool) $s,
             'nama' => $s->nama ?? null,
             'nisn' => $s->nisn ?? null,
+            'tag' => $s->rfid_tag ?? null,
         ]);
+    }
+
+    private function normalisasiRfid(Request $request): void
+    {
+        if ($request->has('rfid_tag')) {
+            $raw = trim((string) $request->input('rfid_tag'));
+            $bersih = RfidTag::bersih($raw);
+            // Kunci numerik dinormalisasi; data lama non-angka dipertahankan.
+            $request->merge(['rfid_tag' => $bersih !== '' ? $bersih : $raw]);
+        }
     }
 
     private function rules(?int $ignoreId = null, ?array $rfidRule = null): array
@@ -189,7 +209,7 @@ class MobileSiswaController extends Controller
         return [
             'nisn' => ['required', 'regex:/^[0-9]{1,10}$/', Rule::unique('tb_siswa', 'nisn')->ignore($ignoreId)],
             'rfid_tag' => array_merge(
-                $rfidRule ?? ['required', 'regex:/^[0-9]{10}$/'],
+                $rfidRule ?? ['required', 'regex:/^[0-9]{6,25}$/'],
                 [Rule::unique('tb_siswa', 'rfid_tag')->ignore($ignoreId)]
             ),
             'nama' => ['required', 'string', 'max:100'],
@@ -210,7 +230,7 @@ class MobileSiswaController extends Controller
             'nisn.regex' => 'NISN hanya angka, maks 10 digit.',
             'nisn.unique' => 'NISN sudah terdaftar.',
             'rfid_tag.required' => 'RFID wajib diisi.',
-            'rfid_tag.regex' => 'RFID harus 10 digit angka hasil scan NFC/RC522.',
+            'rfid_tag.regex' => 'RFID harus 6–25 digit angka hasil scan NFC (6H8D/8H10D).',
             'rfid_tag.unique' => 'RFID sudah dipakai siswa lain.',
             'nama.required' => 'Nama wajib diisi.',
             'nama.max' => 'Nama maks 100 karakter.',

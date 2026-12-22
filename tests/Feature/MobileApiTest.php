@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Kelas;
 use App\Models\Siswa;
 use App\Models\User;
+use App\Support\RfidTag;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -53,10 +54,10 @@ class MobileApiTest extends TestCase
         $this->getJson('/api/mobile/me', $auth)->assertOk()->assertJsonPath('user.email', 'mobile@sekolah.test');
         $this->getJson('/api/mobile/kelas', $auth)->assertOk()->assertJsonCount(1, 'data');
 
-        // RFID 9 digit ditolak, harus tepat 10 digit angka.
+        // RFID < 6 digit ditolak; kunci 6H8D (8 digit) dan 8H10D (10 digit) diterima.
         $this->postJson('/api/mobile/siswa', [
             'nisn' => '0082234749',
-            'rfid_tag' => '123456789',
+            'rfid_tag' => '12345',
             'nama' => 'Siswa NFC',
             'kelas_id' => $kelas->id,
             'gender' => 'L',
@@ -133,5 +134,52 @@ class MobileApiTest extends TestCase
         // Logout mencabut token.
         $this->postJson('/api/mobile/logout', [], $auth)->assertOk();
         $this->getJson('/api/mobile/me', $auth)->assertStatus(401);
+    }
+
+    public function test_rfid_little_endian_8h10d_dan_6h8d_dikenali(): void
+    {
+        $token = $this->loginToken();
+        $kelas = Kelas::create(['nama' => '7A']);
+        $auth = ['Authorization' => 'Bearer '.$token];
+
+        // 8H10D: UID 85 33 92 AA -> reverse AA 92 33 85 = 2861708165.
+        $this->assertContains('2861708165', RfidTag::varian('2234749610'));
+        // 6H8D: UID A1 B2 C3 -> reverse C3 B2 A1 = 12825249 (big-endian 10597059).
+        $this->assertContains('12825249', RfidTag::varian('10597059'));
+
+        $this->postJson('/api/mobile/siswa', [
+            'nisn' => '0090000001',
+            'rfid_tag' => '12825249',
+            'nama' => 'Siswa 6H8D',
+            'kelas_id' => $kelas->id,
+            'gender' => 'L',
+        ], $auth)->assertStatus(201)->assertJsonPath('data.rfid_tag', '12825249');
+
+        $this->postJson('/api/mobile/siswa', [
+            'nisn' => '0090000002',
+            'rfid_tag' => '2861708165',
+            'nama' => 'Siswa 8H10D',
+            'kelas_id' => $kelas->id,
+            'gender' => 'P',
+        ], $auth)->assertStatus(201)->assertJsonPath('data.rfid_tag', '2861708165');
+
+        // Cek RFID memakai varian big-endian lama tetap menemukan siswa.
+        $this->getJson('/api/mobile/siswa/cek-rfid?rfid_tag=10597059', $auth)
+            ->assertOk()->assertJsonPath('exists', true)
+            ->assertJsonPath('nama', 'Siswa 6H8D')
+            ->assertJsonPath('tag', '12825249');
+
+        // Kunci big-endian yang setara dengan siswa lain ditolak sebagai duplikat.
+        $this->postJson('/api/mobile/siswa', [
+            'nisn' => '0090000003',
+            'rfid_tag' => '2234749610',
+            'nama' => 'Duplikat Varian',
+            'kelas_id' => $kelas->id,
+            'gender' => 'L',
+        ], $auth)->assertStatus(422)->assertJsonValidationErrors(['rfid_tag']);
+
+        // Tap absensi dengan kunci big-endian (firmware lama) tetap mengenali siswa.
+        $this->assertSame('Siswa 8H10D', RfidTag::cari('2234749610')?->nama);
+        $this->assertSame('Siswa 6H8D', RfidTag::cari('10597059')?->nama);
     }
 }

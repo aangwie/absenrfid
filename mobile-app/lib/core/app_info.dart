@@ -4,9 +4,9 @@
 /// Naikkan nilai ini bersamaan dengan `version:` di `pubspec.yaml` dan tag
 /// rilis GitHub `mobile-v<versi>` agar pembaruan otomatis mendeteksi rilis baru.
 class AppVersion {
-  static const String name = '26.12.1';
-  static const String label = 'V.26.12.1';
-  static const int build = 261201;
+  static const String name = '26.12.2';
+  static const String label = 'V.26.12.2';
+  static const int build = 261202;
 
   /// Server produksi default. Pengguna dapat mengaktifkan URL manual di layar
   /// login atau menu Akun bila memakai server lain / lingkungan pengembangan.

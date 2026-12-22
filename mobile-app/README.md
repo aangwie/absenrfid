@@ -1,6 +1,6 @@
-# Absen RFID Mobile (Android) — V.26.12.1
+# Absen RFID Mobile (Android) — V.26.12.2
 
-Aplikasi Android ringan berbasis Flutter + Material 3 untuk mengelola data siswa dan membaca kartu RFID lewat NFC HP. UID kartu dikonversi ke angka desimal big-endian sehingga **sama persis dengan keluaran reader RC522 (ESP32)** yang dipakai di server Laravel.
+Aplikasi Android ringan berbasis Flutter + Material 3 untuk mengelola data siswa (tambah/edit/hapus) dan membaca **semua kartu NFC** lewat HP. Mode pembaca mendukung **8H10D** (UID 4 byte → 10 digit) dan **6H8D** (UID 3 byte → 8 digit), dengan kunci utama desimal **reverse / little-endian**. Varian big-endian lama (RC522) tetap dikenali server untuk kompatibilitas data lama.
 
 Server default: **https://absen.smpn6sudimoro-pct.sch.id**. URL manual tersedia lewat checkbox di layar login atau menu Akun.
 
@@ -11,8 +11,8 @@ Server default: **https://absen.smpn6sudimoro-pct.sch.id**. URL manual tersedia 
 - Beranda: sapaan, nama sekolah, 6 kartu statistik hari ini (total siswa, kelas, masuk, pulang, terlambat, belum absen), aksi cepat tambah siswa.
 - Data siswa: pencarian (nama/NISN/RFID/kelas), filter kelas, paginasi "Muat Lebih Banyak", pull-to-refresh, kartu siswa dengan foto/avatar, edit, dan hapus dengan konfirmasi.
 - Form siswa: NISN, nama, kelas, gender, tempat/tanggal lahir, tahun masuk, no HP ortu/wali, foto (maks 300 KB, server ubah ke WebP).
-- **Scan NFC**: tombol Scan Kartu NFC membaca UID mentah kartu via `NfcAdapter.enableReaderMode`, mengubahnya ke desimal 10 digit, menolak duplikat lewat API `cek-rfid`, dan tetap bisa input manual.
-- Kompatibilitas data lama: saat edit siswa, RFID lama yang bukan 10 digit (data seed) tetap boleh dipakai; RFID baru wajib 10 digit angka.
+- **Scan NFC**: tombol Scan Kartu NFC membaca UID mentah semua kartu (NFC-A/B/F/V/Barcode) via `NfcAdapter.enableReaderMode`, lalu mengubahnya ke kunci desimal little-endian. Kartu 4 byte menjadi 10 digit (8H10D), kartu 3 byte menjadi 8 digit (6H8D); kartu 7 byte/lebih juga diterima. Duplikat dicek lewat API `cek-rfid` (mencocokkan varian big-endian & little-endian), dan input manual tetap tersedia.
+- Kompatibilitas data lama: saat edit siswa, RFID lama (mis. data seed 7 digit) tetap boleh dipakai; RFID baru wajib 6–25 digit angka hasil scan.
 - **Pembaruan otomatis**: memeriksa rilis GitHub `mobile-v*` maksimal sekali per 6 jam, menawarkan unduhan APK sesuai ABI, lalu membuka pemasang Android.
 - Tema colorful modern Material 3 (light & dark mengikuti sistem), gradasi lembut, tanpa dependency berat.
 
@@ -28,37 +28,30 @@ Pilihan manual disimpan di `SharedPreferences`. Jika checkbox dimatikan lagi (di
 ## Pembaruan Otomatis
 
 - Aplikasi memeriksa `https://github.com/aangwie/absenrfid/releases/latest` saat dibuka dan saat kembali dari background, maksimal sekali per 6 jam.
-- Tag rilis harus memakai format **`mobile-v<versi>`**, mis. `mobile-v26.12.1`; aset APK harus bernama `absenrfid-v7.apk`, `absenrfid-v8.apk`, dan `absenrfid-x64.apk`.
+- Tag rilis harus memakai format **`mobile-v<versi>`**, mis. `mobile-v26.12.2`; aset APK harus bernama `absenrfid-v7.apk`, `absenrfid-v8.apk`, dan `absenrfid-x64.apk`.
 - Aplikasi memilih APK sesuai ABI perangkat (`arm64-v8a` → v8, `armeabi-v7a` → v7, `x86_64` → x64), mengunduh ke cache, lalu membuka pemasang Android lewat `FileProvider`.
 - Android tetap meminta konfirmasi pemasangan dan izin **Install unknown apps**. Buka **Akun → Cek Pembaruan Sekarang** untuk pemeriksaan manual.
 - APK pembaruan **harus ditandatangani dengan keystore yang sama** agar bisa menimpa instalasi lama. Build rilis saat ini memakai debug keystore mesin build; untuk distribusi jangka panjang, gunakan keystore rilis tetap dan simpan di tempat aman.
 
-## Konversi UID NFC → format RC522
+## Konversi UID NFC → kunci RFID (little-endian / 8H10D / 6H8D)
 
-Firmware `docs/esp32_tap/esp32_tap.ino` membentuk UID dari byte MFRC522 secara **big-endian**:
-
-```cpp
-uint64_t uid = 0;
-for (int i = 0; i < uidByte.size(); i++) uid = (uid << 8) | uidByte[i];
-// dicetak %llu -> contoh 85 33 92 AA = 2234749610
-```
-
-Aplikasi Android membaca `Tag.id` apa adanya (`lib/services/nfc_service.dart`):
+Aplikasi membaca `Tag.id` apa adanya (`mobile-app/lib/services/nfc_service.dart`), membalik urutan byte (reverse / little-endian), lalu mengubahnya ke desimal. Hasil dipadankan ke panjang digit kartu (10 digit untuk 4 byte, 8 digit untuk 3 byte).
 
 ```dart
-String uidToDecimal(String hex) => BigInt.parse(hex, radix: 16).toString();
+// 8H10D: 85 33 92 AA -> AA 92 33 85 = 2861708165
+// 6H8D : A1 B2 C3    -> C3 B2 A1    = 12825249
+String uidToDecimalReversed(String hex, {int? byteLength});
 ```
 
-Contoh:
+| UID hex (urutan byte kartu) | Kunci utama little-endian | Format | Big-endian lama (RC522) |
+|---|---|---|---|
+| `85 33 92 AA` | `2861708165` | 8H10D | `2234749610` |
+| `01 02 03 04` | `0067305985` | 8H10D | `16909060` |
+| `A1 B2 C3` | `12825249` | 6H8D | `10597059` |
+| `01 02 03` | `00197121` | 6H8D | `66051` |
+| `04 A1 B2 C3 D4 E5 F6` | `69495546249912580` | 14H17D | `1303689068602870` |
 
-| UID hex (urutan byte kartu) | Desimal (tanpa nol depan) | Keterangan |
-|---|---|---|
-| `85 33 92 AA` | `2234749610` | Cocok dengan data seed/siswa |
-| `85 32 A6 AA` | `2234689194` | 10 digit |
-| `04 A1 B2 C3` | `77705923` | 8 digit (harus 10 digit) |
-| `04 A1 B2 C3 D4 E5 F6` | `1303689068602870` | UID 7 byte, ditolak |
-
-> Kartu MIFARE Classic/Ultralight 4 byte menghasilkan UID desimal 10 digit (maks `4294967295`). UID 7 byte (kartu NTAG/desfire) akan menghasilkan >10 digit dan aplikasi meminta kartu 4 byte agar sinkron dengan RC522.
+Backend (`app/Support/RfidTag.php`) mencocokkan kunci utama little-endian sekaligus varian big-endian lama saat cek duplikat dan tap absensi, sehingga kartu yang sudah terdaftar dengan data lama tetap berfungsi tanpa migrasi paksa. Reader mode native Android mengaktifkan seluruh teknologi kartu: `NFC_A`, `NFC_B`, `NFC_F`, `NFC_V`, dan `NFC_BARCODE`.
 
 ## Kebutuhan
 
@@ -135,7 +128,7 @@ Semua endpoint mobile mengembalikan JSON. Endpoint selain login membutuhkan head
 ```
 lib/
   main.dart / app.dart          # bootstrap + MaterialApp
-  core/app_info.dart            # versi V.26.12.1, server default, repo GitHub
+  core/app_info.dart            # versi V.26.12.2, server default, repo GitHub
   core/format.dart              # format tanggal Indonesia, nama depan
   models/models.dart            # User, Kelas, Siswa, DashboardData, dll.
   services/api_client.dart      # HTTP + multipart + error Indonesia

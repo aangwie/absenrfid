@@ -42,9 +42,11 @@ class TapAbsensi
             return $this->hasil(false, 'GAGAL', 422, 'Tempel kartu RFID dulu.');
         }
 
-        $siswa = Siswa::with('kelas')
-            ->where('rfid_tag', $tag)
-            ->first();
+        // Cocokkan kunci little-endian (utama) maupun big-endian (data lama/RC522).
+        $varian = RfidTag::varian($tag);
+        $siswa = $varian === []
+            ? null
+            : Siswa::with('kelas')->whereIn('rfid_tag', $varian)->first();
 
         if (! $siswa) {
             // NISN tidak boleh dipakai sebagai pengganti kartu RFID.

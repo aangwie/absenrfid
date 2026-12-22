@@ -6,14 +6,25 @@
 @if (session('fail'))
 <div class="bg-amber-500/10 border border-amber-500/40 text-amber-200 text-xs rounded-xl px-4 py-3"><ul class="list-disc pl-4">@foreach (session('fail') as $f)<li>{{ $f }}</li>@endforeach</ul></div>
 @endif
-<div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-5">
-  <div class="flex flex-col sm:flex-row gap-2 mb-4">
-    <a href="{{ route('siswa.create') }}" class="bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold px-4 py-2 rounded-xl text-center">+ Tambah Siswa</a>
-    <a href="{{ route('siswa.template') }}" class="border border-slate-600 hover:border-indigo-500 text-slate-200 text-sm font-semibold px-4 py-2 rounded-xl text-center">⬇ Template .xlsx</a>
+<div class="card-pop bg-slate-800/80 border border-slate-700 rounded-2xl p-5">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+    <div class="flex items-center gap-3">
+      <span class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 flex items-center justify-center shadow-lg shadow-fuchsia-900/40">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-6 h-6 text-white"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z" /></svg>
+      </span>
+      <div>
+        <h2 class="text-lg font-black text-white leading-tight">Data Siswa</h2>
+        <p class="text-[11px] text-indigo-200/80">Kelola data siswa, kartu RFID, foto, dan kelas.</p>
+      </div>
+    </div>
+    <div class="flex flex-col sm:flex-row gap-2">
+      <a href="{{ route('siswa.create') }}" class="bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 hover:brightness-110 text-white text-sm font-bold px-4 py-2.5 rounded-xl text-center shadow-lg shadow-violet-900/30">+ Tambah Siswa</a>
+      <a href="{{ route('siswa.template') }}" class="bg-gradient-to-r from-sky-500 to-cyan-500 hover:brightness-110 text-white text-sm font-bold px-4 py-2.5 rounded-xl text-center shadow-lg shadow-cyan-900/25">⬇ Template .xlsx</a>
+    </div>
   </div>
   <form id="import-form" method="POST" action="{{ route('siswa.import') }}" enctype="multipart/form-data" class="flex flex-col sm:flex-row gap-2 mb-4 bg-slate-900/60 border border-dashed border-slate-600 rounded-xl p-3">@csrf
     <input id="import-file" type="file" name="file" accept=".xlsx" required class="flex-1 text-xs text-slate-300 file:mr-3 file:px-4 file:py-2 file:rounded-lg file:border-0 file:bg-slate-700 file:text-white">
-    <button id="import-btn" class="bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold px-4 py-2 rounded-xl">Import .xlsx</button>
+    <button id="import-btn" class="bg-gradient-to-r from-emerald-500 to-teal-500 hover:brightness-110 text-white text-sm font-bold px-4 py-2 rounded-xl shadow-lg shadow-emerald-900/25">Import .xlsx</button>
   </form>
   <div id="import-progress" class="hidden mb-4 bg-slate-900/60 border border-slate-700 rounded-xl p-3">
     <div class="flex justify-between text-[11px] text-slate-400 mb-1.5"><span id="import-label">Menyiapkan...</span><span id="import-pct" class="font-mono">0%</span></div>
@@ -58,9 +69,9 @@
     @if (request('sort'))<input type="hidden" name="sort" value="{{ request('sort') }}">@endif
     @if (request('dir'))<input type="hidden" name="dir" value="{{ request('dir') }}">@endif
     <input name="q" value="{{ request('q') }}" placeholder="Cari nama / NISN / RFID / kelas..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500">
-    <button class="bg-slate-700 hover:bg-indigo-600 text-white text-sm font-semibold px-4 py-2 rounded-xl">Cari</button>
+    <button class="bg-gradient-to-r from-cyan-500 to-blue-600 hover:brightness-110 text-white text-sm font-bold px-4 py-2 rounded-xl shadow-lg shadow-blue-900/25">Cari</button>
   </form>
-  <form id="bulk-form" method="POST" action="{{ route('siswa.bulk-pindah') }}" class="flex flex-col md:flex-row md:items-center gap-2 mb-3 bg-slate-900/60 border border-slate-700 rounded-xl p-3">@csrf
+  <form id="bulk-form" method="POST" action="{{ route('siswa.bulk-pindah') }}" class="flex flex-col md:flex-row md:items-center gap-2 mb-3 bg-gradient-to-r from-indigo-950/70 via-slate-900/60 to-fuchsia-950/50 border border-indigo-500/40 rounded-xl p-3">@csrf
     <label class="flex items-center gap-2 text-xs text-slate-300 font-semibold whitespace-nowrap cursor-pointer"><input type="checkbox" id="check-all" class="w-4 h-4 accent-indigo-600 rounded"> Pilih semua</label>
     <span id="bulk-count" class="text-[11px] text-slate-500">Pilih siswa via checklist</span>
     <div class="flex flex-col sm:flex-row gap-2 md:ml-auto w-full md:w-auto">
@@ -68,8 +79,8 @@
         <option value="">-- Kelas tujuan --</option>
         @foreach ($kelasList as $k)<option value="{{ $k->id }}">{{ $k->nama }}</option>@endforeach
       </select>
-      <button type="submit" id="btn-bulk-pindah" formaction="{{ route('siswa.bulk-pindah') }}" class="bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold px-4 py-2 rounded-xl">Pindah Kelas (<span id="bulk-move-n">0</span>)</button>
-      <button type="submit" id="btn-bulk-hapus" formaction="{{ route('siswa.bulk-hapus') }}" class="bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold px-4 py-2 rounded-xl">Hapus (<span id="bulk-del-n">0</span>)</button>
+      <button type="submit" id="btn-bulk-pindah" formaction="{{ route('siswa.bulk-pindah') }}" class="bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-110 text-white text-xs font-bold px-4 py-2 rounded-xl shadow-lg shadow-amber-900/25">Pindah Kelas (<span id="bulk-move-n">0</span>)</button>
+      <button type="submit" id="btn-bulk-hapus" formaction="{{ route('siswa.bulk-hapus') }}" class="bg-gradient-to-r from-rose-500 to-pink-600 hover:brightness-110 text-white text-xs font-bold px-4 py-2 rounded-xl shadow-lg shadow-rose-900/25">Hapus (<span id="bulk-del-n">0</span>)</button>
     </div>
   </form>
   @php
@@ -137,9 +148,9 @@
 </div>
 <div id="modal-identitas" class="hidden fixed inset-0 z-50 items-center justify-center p-4">
   <div class="absolute inset-0 bg-slate-950/75 backdrop-blur-sm" data-identitas-close></div>
-  <div class="relative w-full max-w-md bg-slate-800 border border-slate-700 rounded-2xl shadow-2xl">
-    <div class="flex items-center justify-between px-5 pt-4 pb-3 border-b border-slate-700/70">
-      <h3 class="text-sm font-semibold text-white">Edit NISN / RFID</h3>
+  <div class="relative w-full max-w-md bg-slate-800 border border-indigo-400/40 rounded-2xl shadow-2xl overflow-hidden">
+    <div class="flex items-center justify-between px-5 pt-4 pb-3 bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600">
+      <h3 class="text-sm font-bold text-white">Edit NISN / RFID</h3>
       <button type="button" data-identitas-close aria-label="Tutup" class="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-700 transition-colors">&times;</button>
     </div>
     <form id="form-identitas" class="p-5 flex flex-col gap-3 text-sm">@csrf @method('PATCH')
@@ -158,16 +169,16 @@
       <p id="identitas-error" class="hidden text-[11px] text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2"></p>
       <div class="flex gap-2 pt-1">
         <button type="button" data-identitas-close class="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-300 text-sm">Batal</button>
-        <button type="submit" id="identitas-save" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-4 py-2.5 rounded-xl">Simpan</button>
+        <button type="submit" id="identitas-save" class="flex-1 bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 hover:brightness-110 text-white font-bold px-4 py-2.5 rounded-xl shadow-lg shadow-violet-900/30">Simpan</button>
       </div>
     </form>
   </div>
 </div>
 <div id="modal-kontak" class="hidden fixed inset-0 z-50 items-center justify-center p-4">
   <div class="absolute inset-0 bg-slate-950/75 backdrop-blur-sm" data-kontak-close></div>
-  <div class="relative w-full max-w-md bg-slate-800 border border-slate-700 rounded-2xl shadow-2xl">
-    <div class="flex items-center justify-between px-5 pt-4 pb-3 border-b border-slate-700/70">
-      <h3 class="text-sm font-semibold text-white">Edit HP Orang Tua / Wali</h3>
+  <div class="relative w-full max-w-md bg-slate-800 border border-emerald-400/40 rounded-2xl shadow-2xl overflow-hidden">
+    <div class="flex items-center justify-between px-5 pt-4 pb-3 bg-gradient-to-r from-emerald-600 via-teal-500 to-cyan-500">
+      <h3 class="text-sm font-bold text-white">Edit HP Orang Tua / Wali</h3>
       <button type="button" data-kontak-close aria-label="Tutup" class="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-700 transition-colors">&times;</button>
     </div>
     <form id="form-kontak" class="p-5 flex flex-col gap-3 text-sm">@csrf @method('PATCH')
@@ -183,7 +194,7 @@
       <p id="kontak-error" class="hidden text-[11px] text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2"></p>
       <div class="flex gap-2 pt-1">
         <button type="button" data-kontak-close class="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-300 text-sm">Batal</button>
-        <button type="submit" id="kontak-save" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-4 py-2.5 rounded-xl">Simpan</button>
+        <button type="submit" id="kontak-save" class="flex-1 bg-gradient-to-r from-emerald-500 to-teal-500 hover:brightness-110 text-white font-bold px-4 py-2.5 rounded-xl shadow-lg shadow-emerald-900/30">Simpan</button>
       </div>
     </form>
   </div>

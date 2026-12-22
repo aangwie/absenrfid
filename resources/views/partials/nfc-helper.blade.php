@@ -16,6 +16,19 @@ window.NfcHelper = (function () {
       return new TextDecoder().decode(bytes);
     } catch (e) { return ''; }
   }
+  // Kunci utama RFID: UID dibalik (little-endian) ke desimal, 8H10D / 6H8D.
+  function reversedDecimal(serial) {
+    var hex = String(serial || '').replace(/[^0-9A-Fa-f]/g, '').toUpperCase();
+    if (!hex || hex.length % 2 !== 0) return '';
+    var bytes = [];
+    for (var i = 0; i < hex.length; i += 2) bytes.push(hex.substr(i, 2));
+    var rev = bytes.reverse().join('');
+    var dec;
+    try { dec = BigInt('0x' + rev).toString(); } catch (e) { dec = parseInt(rev, 16).toString(); }
+    var maxDigits = Math.ceil((bytes.length * 2) * 1.2041199826559248);
+    while (dec.length < maxDigits) dec = '0' + dec;
+    return dec;
+  }
   function pesanError(err) {
     var n = err && err.name ? err.name : '';
     var m = (err && err.message ? err.message : '').toLowerCase();
@@ -38,6 +51,9 @@ window.NfcHelper = (function () {
       function selesai(fn, val) { if (done) return; done = true; clearTimeout(timer); try { ctl.abort(); } catch (e) {} fn(val); }
       var timer = setTimeout(function () { selesai(reject, new Error('timeout')); }, timeoutMs || 45000);
       reader.addEventListener('reading', function (e) {
+        // Semua kartu: utamakan UID (serialNumber) dengan kunci little-endian.
+        var key = reversedDecimal(e.serialNumber);
+        if (key) { selesai(resolve, key); return; }
         var recs = (e.message && e.message.records) || [];
         for (var i = 0; i < recs.length; i++) {
           var t = (recordText(recs[i]) || '').trim();

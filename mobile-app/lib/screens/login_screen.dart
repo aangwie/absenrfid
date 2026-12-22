@@ -177,32 +177,6 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                               ],
                               const SizedBox(height: 18),
-                              TextFormField(
-                                controller: _serverCtrl,
-                                enabled: _manual,
-                                keyboardType: TextInputType.url,
-                                textInputAction: TextInputAction.next,
-                                decoration: InputDecoration(
-                                  labelText: 'URL Server',
-                                  hintText: 'http://192.168.1.10:8000',
-                                  helperText: _manual
-                                      ? 'Masukkan alamat server manual, contoh http://192.168.1.10:8000'
-                                      : 'Server resmi digunakan otomatis.',
-                                  prefixIcon: Icon(_manual ? Icons.dns_rounded : Icons.lock_rounded),
-                                ),
-                                validator: (v) {
-                                  if (!_manual) return null;
-                                  if (v == null || v.trim().isEmpty) return 'URL server wajib diisi.';
-                                  final u = Uri.tryParse(
-                                    v.contains('://') ? v.trim() : 'http://${v.trim()}',
-                                  );
-                                  if (u == null || !u.hasAuthority) {
-                                    return 'URL tidak valid. Contoh: http://192.168.1.10:8000';
-                                  }
-                                  return null;
-                                },
-                              ),
-                              const SizedBox(height: 4),
                               CheckboxListTile(
                                 value: _manual,
                                 onChanged: _loading
@@ -230,6 +204,31 @@ class _LoginScreenState extends State<LoginScreen> {
                                 dense: true,
                                 visualDensity: VisualDensity.compact,
                               ),
+                              if (_manual) ...[
+                                const SizedBox(height: 4),
+                                TextFormField(
+                                  controller: _serverCtrl,
+                                  keyboardType: TextInputType.url,
+                                  textInputAction: TextInputAction.next,
+                                  decoration: const InputDecoration(
+                                    labelText: 'URL Server',
+                                    hintText: 'http://192.168.1.10:8000',
+                                    helperText: 'Masukkan alamat server manual, contoh http://192.168.1.10:8000',
+                                    prefixIcon: Icon(Icons.dns_rounded),
+                                  ),
+                                  validator: (v) {
+                                    if (!_manual) return null;
+                                    if (v == null || v.trim().isEmpty) return 'URL server wajib diisi.';
+                                    final u = Uri.tryParse(
+                                      v.contains('://') ? v.trim() : 'http://${v.trim()}',
+                                    );
+                                    if (u == null || !u.hasAuthority) {
+                                      return 'URL tidak valid. Contoh: http://192.168.1.10:8000';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                              ],
                               const SizedBox(height: 10),
                               TextFormField(
                                 controller: _emailCtrl,
@@ -292,7 +291,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     SizedBox(width: 9),
                                     Expanded(
                                       child: Text(
-                                        'Scan NFC menghasilkan UID desimal big-endian yang sama persis dengan pembacaan reader RC522.',
+                                        'Scan NFC membaca semua kartu (8H10D / 6H8D) dengan kunci utama desimal little-endian (reverse byte).',
                                         style: TextStyle(
                                           fontSize: 11.5,
                                           color: AppColors.teal,
