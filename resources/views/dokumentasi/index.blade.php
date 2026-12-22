@@ -364,7 +364,7 @@ const char* API_BASE_URL = "https://domain-anda.com";
 // >>> TEMPEL KUNCI DARI: Pengaturan -> API Perangkat <<<
 const char* API_KEY      = "GANTI_DENGAN_KUNCI_PERANGKAT_ANDA";
 
-// 1 = UID desimal (2234749610), 0 = UID hex (8532A6AA)
+// 1 = UID desimal (2234749610), 0 = UID hex (853392AA)
 #define UID_FORMAT_DECIMAL 1
 
 // Abaikan kartu sama dalam 3 detik agar tidak dobel kirim.

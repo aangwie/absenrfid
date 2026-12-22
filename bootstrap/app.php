@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AuthenticateMobileToken;
 use App\Http\Middleware\EnsureAdmin;
 use App\Http\Middleware\VerifyRfidKey;
 use Illuminate\Foundation\Application;
@@ -17,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'admin' => EnsureAdmin::class,
             'rfid.key' => VerifyRfidKey::class,
+            'mobile.auth' => AuthenticateMobileToken::class,
         ]);
 
         // Endpoint tap dipanggil perangkat RFID / curl tanpa sesi browser.

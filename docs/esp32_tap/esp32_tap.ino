@@ -55,7 +55,7 @@ const char* API_BASE_URL  = "https://domain-anda.com";
 const char* API_KEY       = "GANTI_DENGAN_KUNCI_PERANGKAT_ANDA";
 
 // 1 = kirim UID desimal (contoh: 2234749610)
-// 0 = kirim UID hex    (contoh: 8532A6AA)
+// 0 = kirim UID hex    (contoh: 853392AA)
 #define UID_FORMAT_DECIMAL 1
 
 // Jeda minimum sebelum kartu yang sama boleh ditap lagi (milidetik).

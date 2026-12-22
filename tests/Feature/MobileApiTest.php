@@ -1,0 +1,137 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Kelas;
+use App\Models\Siswa;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class MobileApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function loginToken(): string
+    {
+        User::factory()->create([
+            'email' => 'mobile@sekolah.test',
+            'password' => 'rahasia123',
+        ]);
+
+        $res = $this->postJson('/api/mobile/login', [
+            'email' => 'mobile@sekolah.test',
+            'password' => 'rahasia123',
+            'device' => 'Tes Android',
+        ])->assertOk()->assertJsonPath('ok', true);
+
+        return $res->json('token');
+    }
+
+    public function test_login_berhasil_dan_gagal(): void
+    {
+        $this->loginToken();
+
+        $this->postJson('/api/mobile/login', [
+            'email' => 'mobile@sekolah.test',
+            'password' => 'salah',
+        ])->assertStatus(401)->assertJsonPath('kode', 'LOGIN_GAGAL');
+    }
+
+    public function test_endpoint_mobile_butuh_token(): void
+    {
+        $this->getJson('/api/mobile/siswa')->assertStatus(401)->assertJsonPath('kode', 'UNAUTHORIZED');
+        $this->withToken('token-palsu')->getJson('/api/mobile/siswa')->assertStatus(401);
+    }
+
+    public function test_crud_siswa_dan_validasi_rfid_10_digit(): void
+    {
+        $token = $this->loginToken();
+        $kelas = Kelas::create(['nama' => '7A']);
+        $auth = ['Authorization' => 'Bearer '.$token];
+
+        $this->getJson('/api/mobile/me', $auth)->assertOk()->assertJsonPath('user.email', 'mobile@sekolah.test');
+        $this->getJson('/api/mobile/kelas', $auth)->assertOk()->assertJsonCount(1, 'data');
+
+        // RFID 9 digit ditolak, harus tepat 10 digit angka.
+        $this->postJson('/api/mobile/siswa', [
+            'nisn' => '0082234749',
+            'rfid_tag' => '123456789',
+            'nama' => 'Siswa NFC',
+            'kelas_id' => $kelas->id,
+            'gender' => 'L',
+        ], $auth)->assertStatus(422)->assertJsonValidationErrors(['rfid_tag']);
+
+        $create = $this->postJson('/api/mobile/siswa', [
+            'nisn' => '0082234749',
+            'rfid_tag' => '2234749610',
+            'nama' => 'Siswa NFC',
+            'kelas_id' => $kelas->id,
+            'gender' => 'L',
+            'no_hp_ortu' => '6281234567890',
+            'tempat_lahir' => 'Bandung',
+            'tanggal_lahir' => '2011-05-12',
+            'tahun_masuk' => 2023,
+        ], $auth)->assertStatus(201)->assertJsonPath('ok', true)
+            ->assertJsonPath('data.rfid_tag', '2234749610')
+            ->assertJsonPath('data.kelas_nama', '7A');
+
+        $id = $create->json('data.id');
+
+        // RFID duplikat ditolak.
+        $this->postJson('/api/mobile/siswa', [
+            'nisn' => '0082234750',
+            'rfid_tag' => '2234749610',
+            'nama' => 'Duplikat',
+            'kelas_id' => $kelas->id,
+            'gender' => 'P',
+        ], $auth)->assertStatus(422)->assertJsonValidationErrors(['rfid_tag']);
+
+        // Data lama dengan RFID non-10 digit tetap bisa diedit tanpa mengganti RFID.
+        $lama = Siswa::create([
+            'nisn' => '0080000001', 'rfid_tag' => '2094812', 'nama' => 'Data Lama',
+            'kelas_id' => $kelas->id, 'gender' => 'L',
+        ]);
+        $this->postJson('/api/mobile/siswa/'.$lama->id, [
+            'nisn' => '0080000001',
+            'rfid_tag' => '2094812',
+            'nama' => 'Data Lama Update',
+            'kelas_id' => $kelas->id,
+            'gender' => 'L',
+        ], $auth)->assertOk()->assertJsonPath('data.nama', 'Data Lama Update')
+            ->assertJsonPath('data.rfid_tag', '2094812');
+        $lama->delete();
+        $this->assertDatabaseCount('tb_siswa', 1);
+
+        // Daftar + pencarian.
+        $this->getJson('/api/mobile/siswa?q=Siswa+NFC', $auth)->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.nama', 'Siswa NFC');
+
+        // Cek RFID dengan ignore_id saat edit siswa sendiri.
+        $this->getJson('/api/mobile/siswa/cek-rfid?rfid_tag=2234749610', $auth)->assertOk()->assertJsonPath('exists', true);
+        $this->getJson('/api/mobile/siswa/cek-rfid?rfid_tag=2234749610&ignore_id='.$id, $auth)->assertOk()->assertJsonPath('exists', false);
+
+        // Update via POST (kompatibel multipart upload foto dari Android).
+        $this->postJson('/api/mobile/siswa/'.$id, [
+            'nisn' => '0082234749',
+            'rfid_tag' => '1234567890',
+            'nama' => 'Siswa NFC Update',
+            'kelas_id' => $kelas->id,
+            'gender' => 'P',
+        ], $auth)->assertOk()->assertJsonPath('data.nama', 'Siswa NFC Update')
+            ->assertJsonPath('data.rfid_tag', '1234567890');
+
+        // Dashboard ringkas.
+        $this->getJson('/api/mobile/dashboard', $auth)->assertOk()
+            ->assertJsonPath('total_siswa', 1);
+
+        // Hapus siswa.
+        $this->deleteJson('/api/mobile/siswa/'.$id, [], $auth)->assertOk();
+        $this->assertDatabaseMissing('tb_siswa', ['id' => $id]);
+
+        // Logout mencabut token.
+        $this->postJson('/api/mobile/logout', [], $auth)->assertOk();
+        $this->getJson('/api/mobile/me', $auth)->assertStatus(401);
+    }
+}
