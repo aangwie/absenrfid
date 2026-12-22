@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/app_info.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
@@ -18,13 +19,17 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordCtrl = TextEditingController();
   bool _obscure = true;
   bool _loading = false;
+  bool _manual = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
     final state = AppScope.read(context);
-    _serverCtrl = TextEditingController(text: state.api.baseUrl);
+    _manual = state.manualBaseUrl;
+    _serverCtrl = TextEditingController(
+      text: _manual ? state.api.baseUrl : AppState.defaultBaseUrl,
+    );
   }
 
   @override
@@ -43,7 +48,12 @@ class _LoginScreenState extends State<LoginScreen> {
       _error = null;
     });
     final state = AppScope.read(context);
-    final err = await state.login(_serverCtrl.text, _emailCtrl.text, _passwordCtrl.text);
+    final err = await state.login(
+      _manual ? _serverCtrl.text : AppState.defaultBaseUrl,
+      _emailCtrl.text,
+      _passwordCtrl.text,
+      manual: _manual,
+    );
     if (!mounted) return;
     setState(() {
       _loading = false;
@@ -169,15 +179,19 @@ class _LoginScreenState extends State<LoginScreen> {
                               const SizedBox(height: 18),
                               TextFormField(
                                 controller: _serverCtrl,
+                                enabled: _manual,
                                 keyboardType: TextInputType.url,
                                 textInputAction: TextInputAction.next,
-                                decoration: const InputDecoration(
+                                decoration: InputDecoration(
                                   labelText: 'URL Server',
                                   hintText: 'http://192.168.1.10:8000',
-                                  helperText: 'Emulator: http://10.0.2.2:8000',
-                                  prefixIcon: Icon(Icons.dns_rounded),
+                                  helperText: _manual
+                                      ? 'Masukkan alamat server manual, contoh http://192.168.1.10:8000'
+                                      : 'Server resmi digunakan otomatis.',
+                                  prefixIcon: Icon(_manual ? Icons.dns_rounded : Icons.lock_rounded),
                                 ),
                                 validator: (v) {
+                                  if (!_manual) return null;
                                   if (v == null || v.trim().isEmpty) return 'URL server wajib diisi.';
                                   final u = Uri.tryParse(
                                     v.contains('://') ? v.trim() : 'http://${v.trim()}',
@@ -188,7 +202,35 @@ class _LoginScreenState extends State<LoginScreen> {
                                   return null;
                                 },
                               ),
-                              const SizedBox(height: 14),
+                              const SizedBox(height: 4),
+                              CheckboxListTile(
+                                value: _manual,
+                                onChanged: _loading
+                                    ? null
+                                    : (v) {
+                                        setState(() {
+                                          _manual = v ?? false;
+                                          if (!_manual) {
+                                            _serverCtrl.text = AppState.defaultBaseUrl;
+                                          } else if (_serverCtrl.text.trim().isEmpty) {
+                                            _serverCtrl.text = AppState.defaultBaseUrl;
+                                          }
+                                        });
+                                      },
+                                title: const Text(
+                                  'Gunakan URL server manual',
+                                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                                ),
+                                subtitle: const Text(
+                                  'Centang hanya jika memakai server lain / pengembangan.',
+                                  style: TextStyle(fontSize: 11.5),
+                                ),
+                                controlAffinity: ListTileControlAffinity.leading,
+                                contentPadding: EdgeInsets.zero,
+                                dense: true,
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              const SizedBox(height: 10),
                               TextFormField(
                                 controller: _emailCtrl,
                                 keyboardType: TextInputType.emailAddress,
@@ -267,10 +309,10 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                       const SizedBox(height: 18),
-                      const Text(
-                        'Absen RFID Mobile • v1.0.0',
+                      Text(
+                        'Absen RFID Mobile • ${AppVersion.label}',
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
+                        style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
                       ),
                     ],
                   ),

@@ -1,68 +1,109 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/app_info.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/update_checker.dart';
 
 class ProfilTab extends StatelessWidget {
   const ProfilTab({super.key});
 
   Future<void> _ubahServer(BuildContext context) async {
     final state = AppScope.read(context);
-    final ctrl = TextEditingController(text: state.api.baseUrl);
+    var manual = state.manualBaseUrl;
+    final ctrl = TextEditingController(
+      text: manual ? state.api.baseUrl : AppState.defaultBaseUrl,
+    );
     final formKey = GlobalKey<FormState>();
     final saved = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        icon: const Icon(Icons.dns_rounded, color: AppColors.primary, size: 32),
-        title: const Text('Ubah URL Server'),
-        content: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TextFormField(
-                controller: ctrl,
-                autofocus: true,
-                keyboardType: TextInputType.url,
-                decoration: const InputDecoration(
-                  labelText: 'URL Server Laravel',
-                  hintText: 'http://192.168.1.10:8000',
-                  prefixIcon: Icon(Icons.link_rounded),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          icon: const Icon(Icons.dns_rounded, color: AppColors.primary, size: 32),
+          title: const Text('Pengaturan URL Server'),
+          content: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextFormField(
+                  controller: ctrl,
+                  enabled: manual,
+                  keyboardType: TextInputType.url,
+                  decoration: InputDecoration(
+                    labelText: 'URL Server Laravel',
+                    hintText: 'http://192.168.1.10:8000',
+                    prefixIcon: Icon(manual ? Icons.link_rounded : Icons.lock_rounded),
+                  ),
+                  validator: (v) {
+                    if (!manual) return null;
+                    final t = (v ?? '').trim();
+                    if (t.isEmpty) return 'URL server wajib diisi.';
+                    final u = Uri.tryParse(t.contains('://') ? t : 'http://$t');
+                    if (u == null || !u.hasAuthority) return 'URL tidak valid.';
+                    return null;
+                  },
                 ),
-                validator: (v) {
-                  final t = (v ?? '').trim();
-                  if (t.isEmpty) return 'URL server wajib diisi.';
-                  final u = Uri.tryParse(t.contains('://') ? t : 'http://$t');
-                  if (u == null || !u.hasAuthority) return 'URL tidak valid.';
-                  return null;
-                },
-              ),
-              const SizedBox(height: 10),
-              const Text(
-                'Gunakan IP LAN komputer server (mis. http://192.168.1.10:8000) atau domain HTTPS hosting.',
-                style: TextStyle(fontSize: 11.5, height: 1.4),
-              ),
-            ],
+                CheckboxListTile(
+                  value: manual,
+                  onChanged: (v) {
+                    setDialogState(() {
+                      manual = v ?? false;
+                      if (!manual) {
+                        ctrl.text = AppState.defaultBaseUrl;
+                      } else if (ctrl.text.trim().isEmpty) {
+                        ctrl.text = AppState.defaultBaseUrl;
+                      }
+                    });
+                  },
+                  title: const Text(
+                    'Gunakan URL server manual',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: const Text(
+                    'Centang hanya jika memakai server lain / pengembangan.',
+                    style: TextStyle(fontSize: 11.5),
+                  ),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  visualDensity: VisualDensity.compact,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  manual
+                      ? 'Gunakan IP LAN komputer server (mis. http://192.168.1.10:8000) atau domain HTTPS hosting.'
+                      : 'Server resmi: ${AppState.defaultBaseUrl}',
+                  style: const TextStyle(fontSize: 11.5, height: 1.4),
+                ),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+            FilledButton(
+              onPressed: () {
+                if (formKey.currentState?.validate() ?? false) Navigator.pop(ctx, true);
+              },
+              child: const Text('Simpan'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
-          FilledButton(
-            onPressed: () {
-              if (formKey.currentState?.validate() ?? false) Navigator.pop(ctx, true);
-            },
-            child: const Text('Simpan'),
-          ),
-        ],
       ),
     );
     if (saved == true) {
-      await state.updateBaseUrl(ctrl.text);
+      await state.setManualMode(manual, baseUrl: ctrl.text);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('URL server diperbarui.')),
+          SnackBar(
+            content: Text(
+              manual
+                  ? 'URL server manual diperbarui.'
+                  : 'Kembali menggunakan server resmi.',
+            ),
+          ),
         );
       }
     }
@@ -188,12 +229,23 @@ class ProfilTab extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'URL Server Aktif',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'URL Server Aktif',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        Pill(
+                          label: state.manualBaseUrl ? 'Manual' : 'Default',
+                          icon: state.manualBaseUrl ? Icons.tune_rounded : Icons.verified_rounded,
+                          color: state.manualBaseUrl ? AppColors.amber : AppColors.teal,
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 6),
                     Container(
@@ -220,6 +272,30 @@ class ProfilTab extends StatelessWidget {
                         onPressed: () => _ubahServer(context),
                         icon: const Icon(Icons.edit_rounded, size: 18),
                         label: const Text('Ubah URL Server'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              SectionCard(
+                title: 'Pembaruan Aplikasi',
+                icon: Icons.system_update_rounded,
+                accent: AppColors.green,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Versi terpasang ${AppVersion.label}. Aplikasi memeriksa pembaruan otomatis saat dibuka, lalu menawarkan unduhan APK dari GitHub Release.',
+                      style: const TextStyle(fontSize: 12.5, height: 1.45),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () => UpdateChecker.manualCheck(context),
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: const Text('Cek Pembaruan Sekarang'),
                       ),
                     ),
                   ],
@@ -283,7 +359,7 @@ class ProfilTab extends StatelessWidget {
                   children: [
                     _InfoRow(label: 'Aplikasi', value: 'Absen RFID Mobile'),
                     const Divider(height: 18),
-                    _InfoRow(label: 'Versi', value: '1.0.0 (1)'),
+                    _InfoRow(label: 'Versi', value: '${AppVersion.label} (${AppVersion.build})'),
                     const Divider(height: 18),
                     _InfoRow(label: 'Material Design', value: 'Material 3 Colorful'),
                     const Divider(height: 18),

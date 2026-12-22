@@ -128,6 +128,17 @@ class NotifikasiAbsensiTest extends TestCase
             ->assertOk()->assertSee('NfcHelper', false)->assertSee('nfc-btn', false);
     }
 
+    public function test_dashboard_menampilkan_unduhan_aplikasi_android(): void
+    {
+        $admin = \App\Models\User::factory()->create();
+        $this->actingAs($admin)->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Aplikasi Android Absen RFID')
+            ->assertSee('V.26.12.1')
+            ->assertSee('absenrfid-v8.apk')
+            ->assertSee('downloads/android/absenrfid-v8.apk');
+    }
+
     public function test_hapus_semua_log_notifikasi(): void
     {
         $admin = \App\Models\User::factory()->create();

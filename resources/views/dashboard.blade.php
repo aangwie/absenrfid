@@ -11,6 +11,8 @@
     @endforeach
   </div>
 
+  @include('partials.android-app')
+
   <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <div class="lg:col-span-2 bg-slate-800/80 border border-slate-700 rounded-2xl p-5 shadow-xl flex flex-col gap-4">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-2 border-b border-slate-700/80">

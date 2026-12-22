@@ -1,24 +1,36 @@
 package id.sekolah.absenrfid.absenrfid_mobile
 
+import android.content.Intent
+import android.net.Uri
 import android.nfc.NfcAdapter
 import android.nfc.Tag
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 /**
- * Jembatan NFC native untuk aplikasi Absen RFID.
+ * Jembatan native untuk aplikasi Absen RFID.
  *
- * Membaca UID mentah kartu (Tag.id) dalam urutan byte apa adanya, lalu
- * mengirimkannya sebagai hex ke Dart. Konversi ke desimal big-endian dilakukan
- * di Dart (NfcTag.decimal) sehingga hasilnya sama dengan firmware RC522:
+ * Channel NFC membaca UID mentah kartu (Tag.id) dalam urutan byte apa adanya,
+ * lalu mengirimkannya sebagai hex ke Dart. Konversi ke desimal big-endian
+ * dilakukan di Dart (NfcTag.decimal) sehingga hasilnya sama dengan firmware
+ * RC522:
  *   uid = (uid << 8) | uidByte[i]  ->  contoh 853392AA = 2234749610
+ *
+ * Channel APP menyediakan info versi/ABI dan pemasangan APK pembaruan yang
+ * diunduh aplikasi dari GitHub Release.
  */
 class MainActivity : FlutterActivity() {
     companion object {
-        private const val CHANNEL = "id.sekolah.absenrfid/nfc"
+        private const val NFC_CHANNEL = "id.sekolah.absenrfid/nfc"
+        private const val APP_CHANNEL = "id.sekolah.absenrfid/app"
+        private const val APK_MIME = "application/vnd.android.package-archive"
     }
 
     private var pendingResult: MethodChannel.Result? = null
@@ -27,7 +39,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NFC_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "status" -> result.success(nfcStatus())
@@ -35,6 +47,20 @@ class MainActivity : FlutterActivity() {
                     "stopScan" -> {
                         cancelPending()
                         result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, APP_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getAppInfo" -> result.success(appInfo())
+                    "canInstallPackages" -> result.success(canInstallPackages())
+                    "installApk" -> installApk(call.argument<String>("path"), result)
+                    "openInstallSettings" -> {
+                        openInstallSettings()
+                        result.success(true)
                     }
                     else -> result.notImplemented()
                 }
@@ -104,6 +130,97 @@ class MainActivity : FlutterActivity() {
             pendingResult = null
             disableReader()
             r.success(payload)
+        }
+    }
+
+    private fun appInfo(): Map<String, Any> {
+        val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0)
+        }
+        val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            packageInfo.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            packageInfo.versionCode.toLong()
+        }
+        val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: Build.CPU_ABI ?: ""
+        return mapOf(
+            "versionName" to (packageInfo.versionName ?: "0"),
+            "versionCode" to versionCode,
+            "abi" to abi,
+            "cacheDir" to applicationContext.cacheDir.absolutePath,
+        )
+    }
+
+    private fun canInstallPackages(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
+    private fun openInstallSettings() {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:$packageName"),
+            )
+        } else {
+            Intent(Settings.ACTION_SECURITY_SETTINGS)
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            try {
+                startActivity(
+                    Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            } catch (_: Exception) {
+                // Tidak ada aplikasi Pengaturan yang bisa dibuka.
+            }
+        }
+    }
+
+    private fun installApk(path: String?, result: MethodChannel.Result) {
+        if (path.isNullOrBlank()) {
+            result.error("FILE_NOT_FOUND", "Lokasi berkas APK tidak valid.", null)
+            return
+        }
+        val file = File(path)
+        if (!file.exists() || file.length() == 0L) {
+            result.error("FILE_NOT_FOUND", "Berkas APK tidak ditemukan. Unduh ulang pembaruan.", null)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !canInstallPackages()) {
+            openInstallSettings()
+            result.error(
+                "INSTALL_PERMISSION",
+                "Izinkan Absen RFID memasang aplikasi dari sumber ini, lalu ulangi.",
+                null,
+            )
+            return
+        }
+
+        try {
+            val uri = FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                file,
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, APK_MIME)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            result.success(true)
+        } catch (e: Exception) {
+            result.error("INSTALL_FAILED", e.message ?: "Gagal membuka pemasang APK.", null)
         }
     }
 

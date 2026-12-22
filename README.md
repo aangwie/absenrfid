@@ -20,7 +20,7 @@ Absensi sekolah via RFID / NISN. Laravel 12 + MySQL. Timezone default `Asia/Jaka
 - `/profil` update nama/password. `/login` email+password.
 - `/api/tap` + `/api/ping` untuk perangkat **ESP32 + MFRC522** (header `X-API-Key`, JSON). Kunci per reader dikelola di **Pengaturan → API Perangkat** (tambah/nonaktifkan/regenerasi/hapus + log 50 tap terakhir). Aturan tap sama dengan kios. Dokumentasi: [`docs/api-rfid.md`](docs/api-rfid.md), firmware: [`docs/esp32_tap/esp32_tap.ino`](docs/esp32_tap/esp32_tap.ino), panduan dalam aplikasi: **Dokumentasi → API RFID**.
 
-- **Aplikasi Android** [`mobile-app/`](mobile-app) (Flutter + Material 3): login token Bearer, dashboard, CRUD siswa, foto, dan scan kartu RFID via NFC HP menjadi 10 digit desimal big-endian yang sama dengan RC522. API mobile: `/api/mobile/*`.
+- **Aplikasi Android V.26.12.1** [`mobile-app/`](mobile-app) (Flutter + Material 3): login token Bearer, dashboard, CRUD siswa, foto, scan kartu RFID via NFC HP menjadi 10 digit desimal big-endian yang sama dengan RC522, server default `https://absen.smpn6sudimoro-pct.sch.id` (URL manual lewat checkbox), dan pembaruan otomatis dari GitHub Release. API mobile: `/api/mobile/*`.
 
 ## Stack
 
@@ -160,7 +160,9 @@ Sumber aplikasi ada di [`mobile-app/`](mobile-app) (Flutter + Material 3). Pandu
 
 Fitur: login akun Laravel, dashboard hari ini, daftar/cari/filter siswa, tambah/edit/hapus siswa + foto, dan scan kartu RFID lewat NFC HP. UID kartu dibaca mentah (big-endian) lalu diubah ke desimal tanpa nol depan sehingga cocok dengan RC522, contoh `85 33 92 AA` → `2234749610`. Saat edit, RFID lama non-10 digit tetap diizinkan.
 
-Migrasi baru menambah kolom `users.api_token` (hash SHA-256 token). Jalankan `php artisan migrate --force` lalu arahkan aplikasi ke server:
+Versi **V.26.12.1** memakai server default `https://absen.smpn6sudimoro-pct.sch.id`. Di layar login (atau **Akun → Ubah URL Server**) tersedia checkbox **Gunakan URL server manual** untuk server lain/pengembangan. Aplikasi juga memeriksa rilis GitHub `mobile-v*` secara otomatis (maksimal tiap 6 jam) dan menawarkan unduhan APK pembaruan sesuai ABI.
+
+Migrasi baru menambah kolom `users.api_token` (hash SHA-256 token). Jalankan `php artisan migrate --force`. Untuk pengembangan lokal, centang URL manual lalu isi:
 
 - Emulator: `http://10.0.2.2:8000`
 - HP fisik: `http://<IP-LAN-server>:8000` (atau domain HTTPS)
@@ -183,7 +185,7 @@ Autentikasi token Bearer (`Authorization: Bearer <token>` atau `X-API-Token`), t
 | `POST` | `/api/mobile/siswa/{id}` | Update siswa (multipart, `hapus_foto=1`) |
 | `DELETE` | `/api/mobile/siswa/{id}` | Hapus siswa |
 
-APK release per ABI tersedia di aset GitHub Release (`absenrfid-v7.apk` armeabi-v7a, `absenrfid-v8.apk` arm64-v8a, `absenrfid-x64.apk` x86_64). Build ulang: `cd mobile-app; flutter build apk --release --split-per-abi`.
+APK release per ABI tersedia di aset GitHub Release dan juga bisa diunduh langsung dari dashboard web (`/dashboard` → kartu **Aplikasi Android Absen RFID**): `absenrfid-v7.apk` (armeabi-v7a), `absenrfid-v8.apk` (arm64-v8a), `absenrfid-x64.apk` (x86_64). Salinan web disimpan di `public/downloads/android/`. Build ulang: `cd mobile-app; flutter build apk --release --split-per-abi`.
 
 ## Peringatan
 

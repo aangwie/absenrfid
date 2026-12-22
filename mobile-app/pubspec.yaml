@@ -1,7 +1,7 @@
 name: absenrfid_mobile
 description: "Aplikasi Android Absen RFID - CRUD siswa + scan NFC kartu RFID 10 digit."
 publish_to: 'none'
-version: 1.0.0+1
+version: 26.12.1+261201
 
 environment:
   sdk: ^3.14.0

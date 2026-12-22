@@ -4,11 +4,12 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/app_info.dart';
 import '../models/models.dart';
 import '../services/api_client.dart';
 
 class AppState extends ChangeNotifier {
-  static const String defaultBaseUrl = 'http://10.0.2.2:8000';
+  static const String defaultBaseUrl = AppVersion.defaultServer;
 
   final ApiClient api = ApiClient(baseUrl: defaultBaseUrl);
   final ValueNotifier<int> siswaChanged = ValueNotifier<int>(0);
@@ -16,6 +17,7 @@ class AppState extends ChangeNotifier {
   SharedPreferences? _prefs;
   User? user;
   String? token;
+  bool manualBaseUrl = false;
   bool initialized = false;
   bool _clearing = false;
 
@@ -23,10 +25,11 @@ class AppState extends ChangeNotifier {
 
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
+    manualBaseUrl = _prefs!.getBool('manual_base_url') ?? false;
     final savedBase = _prefs!.getString('base_url');
-    api.baseUrl = savedBase == null || savedBase.trim().isEmpty
-        ? defaultBaseUrl
-        : normalizeBaseUrl(savedBase);
+    api.baseUrl = manualBaseUrl && savedBase != null && savedBase.trim().isNotEmpty
+        ? normalizeBaseUrl(savedBase)
+        : defaultBaseUrl;
     token = _prefs!.getString('token');
     final rawUser = _prefs!.getString('user');
     if (rawUser != null && rawUser.isNotEmpty) {
@@ -60,8 +63,13 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<String?> login(String baseUrlInput, String email, String password) async {
-    final normalized = normalizeBaseUrl(baseUrlInput);
+  Future<String?> login(
+    String baseUrlInput,
+    String email,
+    String password, {
+    bool manual = false,
+  }) async {
+    final normalized = normalizeBaseUrl(manual ? baseUrlInput : defaultBaseUrl);
     if (normalized.isEmpty) {
       return 'URL server wajib diisi.';
     }
@@ -75,6 +83,8 @@ class AppState extends ChangeNotifier {
       token = res.token;
       user = res.user;
       api.token = token;
+      manualBaseUrl = manual;
+      await _prefs!.setBool('manual_base_url', manual);
       await _prefs!.setString('base_url', api.baseUrl);
       await _prefs!.setString('token', token!);
       await _persistUser();
@@ -87,11 +97,16 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> updateBaseUrl(String baseUrlInput) async {
-    final normalized = normalizeBaseUrl(baseUrlInput);
-    if (normalized.isEmpty) return;
-    api.baseUrl = normalized;
-    await _prefs!.setString('base_url', normalized);
+  /// Ubah mode URL server. Bila [manual] false, selalu kembali ke server resmi.
+  Future<void> setManualMode(bool manual, {String? baseUrl}) async {
+    var normalized = normalizeBaseUrl(baseUrl ?? api.baseUrl);
+    if (manual && normalized.isEmpty) {
+      normalized = defaultBaseUrl;
+    }
+    manualBaseUrl = manual;
+    api.baseUrl = manual ? normalized : defaultBaseUrl;
+    await _prefs?.setBool('manual_base_url', manual);
+    await _prefs?.setString('base_url', api.baseUrl);
     notifyListeners();
   }
 
