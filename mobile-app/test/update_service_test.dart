@@ -6,9 +6,9 @@ void main() {
   group('Pembaruan aplikasi Android', () {
     test('server default memakai domain sekolah', () {
       expect(AppVersion.defaultServer, 'https://absen.smpn6sudimoro-pct.sch.id');
-      expect(AppVersion.label, 'V.26.12.2');
-      expect(AppVersion.name, '26.12.2');
-      expect(AppVersion.build, 261202);
+      expect(AppVersion.label, 'V.26.12.3');
+      expect(AppVersion.name, '26.12.3');
+      expect(AppVersion.build, 261203);
     });
 
     test('parse versi dari tag rilis', () {

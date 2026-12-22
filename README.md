@@ -20,7 +20,7 @@ Absensi sekolah via RFID / NISN. Laravel 12 + MySQL. Timezone default `Asia/Jaka
 - `/profil` update nama/password. `/login` email+password.
 - `/api/tap` + `/api/ping` untuk perangkat **ESP32 + MFRC522** (header `X-API-Key`, JSON). Kunci per reader dikelola di **Pengaturan → API Perangkat** (tambah/nonaktifkan/regenerasi/hapus + log 50 tap terakhir). Aturan tap sama dengan kios. Dokumentasi: [`docs/api-rfid.md`](docs/api-rfid.md), firmware: [`docs/esp32_tap/esp32_tap.ino`](docs/esp32_tap/esp32_tap.ino), panduan dalam aplikasi: **Dokumentasi → API RFID**.
 
-- **Aplikasi Android V.26.12.2** [`mobile-app/`](mobile-app) (Flutter + Material 3): login token Bearer, dashboard, CRUD siswa, foto, scan semua kartu RFID via NFC HP (mode 8H10D / 6H8D dengan kunci utama desimal little-endian; varian big-endian lama tetap dikenali), server default `https://absen.smpn6sudimoro-pct.sch.id` (URL manual lewat checkbox, URL disembunyikan saat tidak dicentang), dan pembaruan otomatis dari GitHub Release. API mobile: `/api/mobile/*`.
+- **Aplikasi Android V.26.12.3** [`mobile-app/`](mobile-app) (Flutter + Material 3): login token Bearer, dashboard, CRUD siswa, foto, scan semua kartu RFID via NFC HP (mode 8H10D / 6H8D dengan kunci utama desimal little-endian; varian big-endian lama tetap dikenali), server default `https://absen.smpn6sudimoro-pct.sch.id` (URL manual lewat checkbox, URL disembunyikan saat tidak dicentang), dan pembaruan otomatis dari GitHub Release. API mobile: `/api/mobile/*`.
 
 ## Stack
 
@@ -160,7 +160,19 @@ Sumber aplikasi ada di [`mobile-app/`](mobile-app) (Flutter + Material 3). Pandu
 
 Fitur: login akun Laravel, dashboard hari ini, daftar/cari/filter siswa, tambah/edit/hapus siswa + foto, dan scan kartu RFID lewat NFC HP. Semua kartu NFC didukung dengan mode 8H10D (4 byte → 10 digit) dan 6H8D (3 byte → 8 digit). Kunci utama RFID adalah desimal **reverse / little-endian**, contoh UID `85 33 92 AA` → `2861708165`; varian big-endian lama (`2234749610`) tetap dikenali server lewat `app/Support/RfidTag.php`. Saat edit, RFID lama tetap diizinkan.
 
-Versi **V.26.12.2** memakai server default `https://absen.smpn6sudimoro-pct.sch.id`. URL server disembunyikan di layar login dan hanya muncul setelah checkbox **Gunakan URL server manual** dicentang (juga di **Akun → Ubah URL Server**). Aplikasi memeriksa rilis GitHub `mobile-v*` secara otomatis (maksimal tiap 6 jam) dan menawarkan unduhan APK pembaruan sesuai ABI. Tampilan admin web, halaman depan (kios absensi), dan halaman login memakai tema colorful gradasi.
+Versi **V.26.12.3** memakai server default `https://absen.smpn6sudimoro-pct.sch.id`. URL server disembunyikan di layar login dan hanya muncul setelah checkbox **Gunakan URL server manual** dicentang (juga di **Akun → Ubah URL Server**). Aplikasi memeriksa rilis GitHub `mobile-v*` secara otomatis (maksimal tiap 6 jam) dan menawarkan unduhan APK pembaruan sesuai ABI. Tampilan admin web, halaman depan (kios absensi), dan halaman login memakai tema colorful gradasi.
+
+### Perbaikan V.26.12.3 — Update Siswa Gagal ("Gagal menyimpan siswa. Coba lagi.")
+
+**Gejala:** di aplikasi Android, menyimpan perubahan data siswa (edit) ke server gagal dengan pesan umum `Gagal menyimpan siswa. Coba lagi.`
+
+**Penyebab akar:** aplikasi Android mengirim data siswa lewat `http.MultipartRequest`, sehingga semua field (termasuk `kelas_id`) tiba di server sebagai string. Di respons JSON, `MobileSiswaController::siswaPayload()` mengembalikan `kelas_id` masih bertipe string (`"1"`), sedangkan model Flutter `Siswa.fromJson()` membaca `(json['kelas_id'] as num?)`. Cast tersebut melempar `TypeError` yang tidak tertangkap sebagai `ApiException`, lalu jatuh ke `catch` umum di `siswa_form_screen.dart` dan menampilkan pesan generic tersebut.
+
+**Perbaikan:**
+- Backend: `App\Models\Siswa` memberi cast `kelas_id => integer`, dan `MobileSiswaController::siswaPayload()` memastikan `id`, `kelas_id`, serta `tahun_masuk` selalu dikirim sebagai angka JSON (`int`/`null`), baik untuk tambah maupun update siswa.
+- Android/Flutter: `lib/models/models.dart` memakai parser `_toIntOrNull()` yang menerima angka bertipe `int`, `double`, maupun string numerik untuk `User`, `Kelas`, `Siswa`, dan `DashboardData`; `ApiClient.saveSiswa()` juga menolak respons tanpa objek `data` sebagai `ApiException` agar tidak dianggap sukses palsu.
+- Tes regresi: `MobileApiTest::test_store_dan_update_dari_android_multipart_mengembalikan_tipe_data_sesuai` (simulasi field multipart string) dan `mobile-app/test/models_test.dart` (parsing angka string).
+- Rilis: `mobile-v26.12.3` (`versionName 26.12.3`, `versionCode 261203`) dengan APK v7/v8/x64 diperbarui. Jika server produksi belum di-deploy, update backend ke commit rilis ini agar tipe data respons ikut diperbaiki; APK lama V.26.12.2 tetap berfungsi setelah server diperbarui karena server kembali mengirim angka JSON sesuai parser lama; APK V.26.12.3 juga tahan terhadap respons angka maupun string.
 
 Migrasi baru menambah kolom `users.api_token` (hash SHA-256 token). Jalankan `php artisan migrate --force`. Untuk pengembangan lokal, centang URL manual lalu isi:
 

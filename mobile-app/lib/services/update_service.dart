@@ -62,7 +62,7 @@ String? assetNameForAbi(String abi) {
   return null;
 }
 
-/// Ubah "V.26.12.1" / "mobile-v26.12.1" menjadi [26, 12, 1].
+/// Ubah "V.26.12.3" / "mobile-v26.12.3" menjadi [26, 12, 3].
 List<int> parseVersion(String input) {
   final cleaned = input.trim().replaceFirst(RegExp(r'^[vV]\.?'), '');
   return cleaned

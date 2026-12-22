@@ -275,17 +275,20 @@ class MobileSiswaController extends Controller
             }
         }
 
+        // Pastikan tipe numerik konsisten (int) walau input berasal dari multipart
+        // Android yang mengirim semua field sebagai string. Tanpa cast ini,
+        // kelas_id bisa menjadi string dan memicu TypeError di aplikasi Flutter.
         return [
-            'id' => $s->id,
+            'id' => (int) $s->id,
             'nisn' => $s->nisn,
             'rfid_tag' => $s->rfid_tag,
             'nama' => $s->nama,
-            'kelas_id' => $s->kelas_id,
+            'kelas_id' => $s->kelas_id !== null ? (int) $s->kelas_id : null,
             'kelas_nama' => $s->kelas->nama ?? null,
             'gender' => $s->gender,
             'tempat_lahir' => $s->tempat_lahir,
             'tanggal_lahir' => $s->tanggal_lahir?->format('Y-m-d'),
-            'tahun_masuk' => $s->tahun_masuk,
+            'tahun_masuk' => $s->tahun_masuk !== null ? (int) $s->tahun_masuk : null,
             'no_hp_ortu' => $s->no_hp_ortu,
             'foto_url' => $fotoUrl,
         ];

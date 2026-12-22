@@ -254,8 +254,11 @@ class ApiClient {
       final streamed = await request.send().timeout(const Duration(seconds: 45));
       final res = await http.Response.fromStream(streamed);
       final body = _decode(res);
-      final data = (body['data'] as Map?)?.cast<String, dynamic>() ?? {};
-      return Siswa.fromJson(data);
+      final data = body['data'];
+      if (data is! Map) {
+        throw const ApiException('Respons server tidak valid.');
+      }
+      return Siswa.fromJson(data.cast<String, dynamic>());
     });
   }
 

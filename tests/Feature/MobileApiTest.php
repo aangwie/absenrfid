@@ -136,6 +136,66 @@ class MobileApiTest extends TestCase
         $this->getJson('/api/mobile/me', $auth)->assertStatus(401);
     }
 
+    public function test_store_dan_update_dari_android_multipart_mengembalikan_tipe_data_sesuai(): void
+    {
+        $token = $this->loginToken();
+        $kelas = Kelas::create(['nama' => '7A']);
+        $auth = ['Authorization' => 'Bearer '.$token, 'Accept' => 'application/json'];
+
+        // Android mengirim MultipartRequest: semua field berupa string (termasuk kelas_id).
+        // Respons harus mengembalikan id/kelas_id/tahun_masuk sebagai angka JSON, bukan string,
+        // agar Siswa.fromJson di Flutter tidak melempar TypeError saat menyimpan.
+        $create = $this->withHeaders($auth)->post('/api/mobile/siswa', [
+            'nisn' => '0081111111',
+            'rfid_tag' => '12825249',
+            'nama' => 'Siswa Multipart',
+            'kelas_id' => (string) $kelas->id,
+            'gender' => 'P',
+            'tempat_lahir' => 'Pacitan',
+            'tanggal_lahir' => '2012-03-04',
+            'tahun_masuk' => '2024',
+            'no_hp_ortu' => '081234567890',
+        ]);
+        $create->assertStatus(201)->assertJsonPath('ok', true);
+        $this->assertIsInt($create->json('data.id'));
+        $this->assertIsInt($create->json('data.kelas_id'));
+        $this->assertIsInt($create->json('data.tahun_masuk'));
+
+        $id = $create->json('data.id');
+
+        $update = $this->withHeaders($auth)->post('/api/mobile/siswa/'.$id, [
+            'nisn' => '0081111111',
+            'rfid_tag' => '2861708165',
+            'nama' => 'Siswa Multipart Update',
+            'kelas_id' => (string) $kelas->id,
+            'gender' => 'L',
+            'tempat_lahir' => '',
+            'tanggal_lahir' => '',
+            'tahun_masuk' => '',
+            'no_hp_ortu' => '',
+        ]);
+        $update->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('data.nama', 'Siswa Multipart Update')
+            ->assertJsonPath('data.rfid_tag', '2861708165');
+        $this->assertIsInt($update->json('data.id'));
+        $this->assertIsInt($update->json('data.kelas_id'));
+        $this->assertNull($update->json('data.tahun_masuk'));
+
+        // kasus update tanpa mengganti RFID lama (non-angka/7 digit) tetap berhasil.
+        $lama = Siswa::create([
+            'nisn' => '0082222222', 'rfid_tag' => 'abc-lama', 'nama' => 'RFID Non Angka',
+            'kelas_id' => $kelas->id, 'gender' => 'L',
+        ]);
+        $this->withHeaders($auth)->post('/api/mobile/siswa/'.$lama->id, [
+            'nisn' => '0082222222',
+            'rfid_tag' => 'abc-lama',
+            'nama' => 'RFID Non Angka Update',
+            'kelas_id' => (string) $kelas->id,
+            'gender' => 'L',
+        ])->assertOk()->assertJsonPath('data.nama', 'RFID Non Angka Update');
+    }
+
     public function test_rfid_little_endian_8h10d_dan_6h8d_dikenali(): void
     {
         $token = $this->loginToken();

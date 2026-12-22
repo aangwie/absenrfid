@@ -17,7 +17,7 @@
             <div>
                 <div class="flex flex-wrap items-center gap-2">
                     <h2 class="text-base font-bold text-white">Aplikasi Android Absen RFID</h2>
-                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/20 text-white">V.26.12.2</span>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/20 text-white">V.26.12.3</span>
                     <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-300/20 text-emerald-100 border border-emerald-200/30">Update otomatis</span>
                 </div>
                 <p class="text-xs text-white/80 mt-1 max-w-2xl leading-relaxed">

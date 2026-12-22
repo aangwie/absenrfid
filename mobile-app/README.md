@@ -1,4 +1,4 @@
-# Absen RFID Mobile (Android) — V.26.12.2
+# Absen RFID Mobile (Android) — V.26.12.3
 
 Aplikasi Android ringan berbasis Flutter + Material 3 untuk mengelola data siswa (tambah/edit/hapus) dan membaca **semua kartu NFC** lewat HP. Mode pembaca mendukung **8H10D** (UID 4 byte → 10 digit) dan **6H8D** (UID 3 byte → 8 digit), dengan kunci utama desimal **reverse / little-endian**. Varian big-endian lama (RC522) tetap dikenali server untuk kompatibilitas data lama.
 
@@ -16,6 +16,18 @@ Server default: **https://absen.smpn6sudimoro-pct.sch.id**. URL manual tersedia 
 - **Pembaruan otomatis**: memeriksa rilis GitHub `mobile-v*` maksimal sekali per 6 jam, menawarkan unduhan APK sesuai ABI, lalu membuka pemasang Android.
 - Tema colorful modern Material 3 (light & dark mengikuti sistem), gradasi lembut, tanpa dependency berat.
 
+## Perbaikan V.26.12.3 — Update Siswa Gagal ("Gagal menyimpan siswa. Coba lagi.")
+
+**Gejala:** saat mengubah data siswa lalu menekan simpan, aplikasi menampilkan `Gagal menyimpan siswa. Coba lagi.`
+
+**Penyebab:** `http.MultipartRequest` mengirim semua field sebagai string, sehingga server mengembalikan `kelas_id` bertipe string (`"1"`). `Siswa.fromJson()` sebelumnya memakai `(json['kelas_id'] as num?)` yang melempar `TypeError` (bukan `ApiException`), lalu tertangkap `catch` umum di form dan menampilkan pesan generic.
+
+**Perbaikan:**
+- Server: `App\Models\Siswa` cast `kelas_id => integer`; `MobileSiswaController::siswaPayload()` memastikan `id`, `kelas_id`, `tahun_masuk` selalu angka JSON (`int`/`null`) untuk tambah dan update.
+- Aplikasi: `_toIntOrNull()` di `lib/models/models.dart` menerima angka `int`, `double`, atau string numerik untuk `User`, `Kelas`, `Siswa`, dan `DashboardData`. `ApiClient.saveSiswa()` juga memvalidasi keberadaan objek `data` pada respons.
+- Tes regresi: Laravel `test_store_dan_update_dari_android_multipart_mengembalikan_tipe_data_sesuai`; Flutter `test/models_test.dart`.
+- Versi: **V.26.12.3** (`26.12.3+261203`), rilis GitHub `mobile-v26.12.3`.
+
 ## Server Default & URL Manual
 
 | Kondisi | URL yang dipakai |
@@ -28,7 +40,7 @@ Pilihan manual disimpan di `SharedPreferences`. Jika checkbox dimatikan lagi (di
 ## Pembaruan Otomatis
 
 - Aplikasi memeriksa `https://github.com/aangwie/absenrfid/releases/latest` saat dibuka dan saat kembali dari background, maksimal sekali per 6 jam.
-- Tag rilis harus memakai format **`mobile-v<versi>`**, mis. `mobile-v26.12.2`; aset APK harus bernama `absenrfid-v7.apk`, `absenrfid-v8.apk`, dan `absenrfid-x64.apk`.
+- Tag rilis harus memakai format **`mobile-v<versi>`**, mis. `mobile-v26.12.3`; aset APK harus bernama `absenrfid-v7.apk`, `absenrfid-v8.apk`, dan `absenrfid-x64.apk`.
 - Aplikasi memilih APK sesuai ABI perangkat (`arm64-v8a` → v8, `armeabi-v7a` → v7, `x86_64` → x64), mengunduh ke cache, lalu membuka pemasang Android lewat `FileProvider`.
 - Android tetap meminta konfirmasi pemasangan dan izin **Install unknown apps**. Buka **Akun → Cek Pembaruan Sekarang** untuk pemeriksaan manual.
 - APK pembaruan **harus ditandatangani dengan keystore yang sama** agar bisa menimpa instalasi lama. Build rilis saat ini memakai debug keystore mesin build; untuk distribusi jangka panjang, gunakan keystore rilis tetap dan simpan di tempat aman.
@@ -128,7 +140,7 @@ Semua endpoint mobile mengembalikan JSON. Endpoint selain login membutuhkan head
 ```
 lib/
   main.dart / app.dart          # bootstrap + MaterialApp
-  core/app_info.dart            # versi V.26.12.2, server default, repo GitHub
+  core/app_info.dart            # versi V.26.12.3, server default, repo GitHub
   core/format.dart              # format tanggal Indonesia, nama depan
   models/models.dart            # User, Kelas, Siswa, DashboardData, dll.
   services/api_client.dart      # HTTP + multipart + error Indonesia

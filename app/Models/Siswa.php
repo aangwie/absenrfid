@@ -13,7 +13,7 @@ class Siswa extends Model
 
     protected $fillable = ['nisn', 'rfid_tag', 'nama', 'tempat_lahir', 'tanggal_lahir', 'tahun_masuk', 'foto', 'kelas_id', 'gender', 'no_hp_ortu'];
 
-    protected $casts = ['tanggal_lahir' => 'date', 'tahun_masuk' => 'integer'];
+    protected $casts = ['tanggal_lahir' => 'date', 'tahun_masuk' => 'integer', 'kelas_id' => 'integer'];
 
     /** URL siap pakai untuk <img>: file di storage/app/public atau data URI lama. */
     public function getFotoUrlAttribute(): ?string

@@ -1,3 +1,11 @@
+/// Parser angka yang aman terhadap respons server berupa angka maupun string
+/// (mis. `"1"` dari input multipart/form), agar tidak melempar TypeError.
+int? _toIntOrNull(dynamic value) {
+  if (value == null) return null;
+  if (value is num) return value.toInt();
+  return int.tryParse(value.toString().trim());
+}
+
 class User {
   final int id;
   final String name;
@@ -7,7 +15,7 @@ class User {
   const User({required this.id, required this.name, required this.email, required this.role});
 
   factory User.fromJson(Map<String, dynamic> json) => User(
-        id: (json['id'] as num?)?.toInt() ?? 0,
+        id: _toIntOrNull(json['id']) ?? 0,
         name: (json['name'] ?? '').toString(),
         email: (json['email'] ?? '').toString(),
         role: (json['role'] ?? 'admin').toString(),
@@ -27,7 +35,7 @@ class Kelas {
   const Kelas({required this.id, required this.nama});
 
   factory Kelas.fromJson(Map<String, dynamic> json) => Kelas(
-        id: (json['id'] as num?)?.toInt() ?? 0,
+        id: _toIntOrNull(json['id']) ?? 0,
         nama: (json['nama'] ?? '').toString(),
       );
 }
@@ -62,16 +70,16 @@ class Siswa {
   });
 
   factory Siswa.fromJson(Map<String, dynamic> json) => Siswa(
-        id: (json['id'] as num?)?.toInt() ?? 0,
+        id: _toIntOrNull(json['id']) ?? 0,
         nisn: (json['nisn'] ?? '').toString(),
         rfidTag: (json['rfid_tag'] ?? '').toString(),
         nama: (json['nama'] ?? '').toString(),
-        kelasId: (json['kelas_id'] as num?)?.toInt(),
+        kelasId: _toIntOrNull(json['kelas_id']),
         kelasNama: json['kelas_nama']?.toString(),
         gender: (json['gender'] ?? 'L').toString(),
         tempatLahir: json['tempat_lahir']?.toString(),
         tanggalLahir: json['tanggal_lahir']?.toString(),
-        tahunMasuk: (json['tahun_masuk'] as num?)?.toInt(),
+        tahunMasuk: _toIntOrNull(json['tahun_masuk']),
         noHpOrtu: json['no_hp_ortu']?.toString(),
         fotoUrl: json['foto_url']?.toString(),
       );
@@ -118,12 +126,12 @@ class DashboardData {
   factory DashboardData.fromJson(Map<String, dynamic> json) => DashboardData(
         sekolah: (json['sekolah'] ?? 'Absen RFID').toString(),
         tanggal: (json['tanggal'] ?? '').toString(),
-        totalSiswa: (json['total_siswa'] as num?)?.toInt() ?? 0,
-        totalKelas: (json['total_kelas'] as num?)?.toInt() ?? 0,
-        masuk: (json['masuk'] as num?)?.toInt() ?? 0,
-        pulang: (json['pulang'] as num?)?.toInt() ?? 0,
-        terlambat: (json['terlambat'] as num?)?.toInt() ?? 0,
-        belum: (json['belum'] as num?)?.toInt() ?? 0,
+        totalSiswa: _toIntOrNull(json['total_siswa']) ?? 0,
+        totalKelas: _toIntOrNull(json['total_kelas']) ?? 0,
+        masuk: _toIntOrNull(json['masuk']) ?? 0,
+        pulang: _toIntOrNull(json['pulang']) ?? 0,
+        terlambat: _toIntOrNull(json['terlambat']) ?? 0,
+        belum: _toIntOrNull(json['belum']) ?? 0,
       );
 }
 
